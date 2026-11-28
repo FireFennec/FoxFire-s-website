@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use App\Entity\Role;
 
 class AccountControllerTest extends WebTestCase
 {
@@ -48,6 +49,9 @@ class AccountControllerTest extends WebTestCase
         self::assertSelectorTextContains('body', 'Not verified');
         self::assertSelectorTextContains('body', 'User');
         self::assertSelectorExists('a[href="/account/change-password"]');
+        self::assertSelectorNotExists(
+            '.account-details a[href="/admin"]'
+        );
     }
 
     public function testChangePasswordPageLoads(): void
@@ -189,6 +193,142 @@ class AccountControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains('body', 'The CSRF token is invalid. Please try to resubmit the form.');
         $this->assertPasswordUnchanged($user, $oldHash);
+    }
+
+    public function testAdministratorAccountDisplaysAdministrationLink(): void
+    {
+        $client = static::createClient();
+        $user = $this->createUser();
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+
+        // Reuse the existing administrator role or create it if necessary.
+        $role = $em->getRepository(Role::class)->findOneBy([
+            'name' => 'ROLE_SUPER_ADMIN',
+        ]);
+
+        if ($role === null) {
+            $role = (new Role())->setName('ROLE_SUPER_ADMIN');
+
+            $em->persist($role);
+        }
+
+        $user->addAssignedRole($role);
+
+        $em->flush();
+
+        $client->loginUser($user);
+        $client->request('GET', '/account');
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            '.account-details',
+            'Administrator'
+        );
+
+        self::assertSelectorTextContains(
+            '.account-details a[href="/admin"]',
+            'Administration'
+        );
+    }
+
+    public function testShortNewPasswordIsRejected(): void
+    {
+        $client = static::createClient();
+        $user = $this->createUser();
+        $oldHash = $user->getPassword();
+
+        $client->loginUser($user);
+
+        // The password contains uppercase and lowercase letters,
+        // but does not meet the minimum length requirement.
+        $this->submitPasswordChange(
+            $client,
+            self::CURRENT_PASSWORD,
+            'Abcdef123'
+        );
+
+        self::assertResponseStatusCodeSame(422);
+
+        self::assertSelectorTextContains(
+            'body',
+            'Password must contain at least 10 characters.'
+        );
+
+        $this->assertPasswordUnchanged($user, $oldHash);
+    }
+
+    public function testPasswordChangeDoesNotAffectOtherUsers(): void
+    {
+        $client = static::createClient();
+
+        $user = $this->createUser();
+        $otherUser = $this->createUser();
+
+        $userId = $user->getId();
+        $otherUserId = $otherUser->getId();
+
+        $oldHash = $user->getPassword();
+        $otherUserOldHash = $otherUser->getPassword();
+
+        $client->loginUser($user);
+
+        $this->submitPasswordChange(
+            $client,
+            self::CURRENT_PASSWORD,
+            self::NEW_PASSWORD
+        );
+
+        self::assertResponseRedirects('/account');
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+
+        $repository = $em->getRepository(User::class);
+
+        $updatedUser = $repository->find($userId);
+        $unchangedUser = $repository->find($otherUserId);
+
+        self::assertInstanceOf(User::class, $updatedUser);
+        self::assertInstanceOf(User::class, $unchangedUser);
+
+        $hasher = static::getContainer()->get(
+            UserPasswordHasherInterface::class
+        );
+
+        // Verify that the authenticated user's password has changed.
+        self::assertNotSame(
+            $oldHash,
+            $updatedUser->getPassword()
+        );
+
+        self::assertTrue(
+            $hasher->isPasswordValid(
+                $updatedUser,
+                self::NEW_PASSWORD
+            )
+        );
+
+        // Verify that the other user's password remains unchanged.
+        self::assertSame(
+            $otherUserOldHash,
+            $unchangedUser->getPassword()
+        );
+
+        self::assertTrue(
+            $hasher->isPasswordValid(
+                $unchangedUser,
+                self::CURRENT_PASSWORD
+            )
+        );
+
+        self::assertFalse(
+            $hasher->isPasswordValid(
+                $unchangedUser,
+                self::NEW_PASSWORD
+            )
+        );
     }
 
     private function submitPasswordChange(

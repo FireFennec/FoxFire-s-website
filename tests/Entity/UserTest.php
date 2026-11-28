@@ -82,4 +82,55 @@ final class UserTest extends TestCase
 
         self::assertSame(['ROLE_FURRY', 'ROLE_USER'], $user->getRoles());
     }
+
+    public function testSerializationDoesNotExposePasswordHash(): void
+    {
+        $passwordHash = 'example-sensitive-password-hash';
+
+        $user = (new User())
+            ->setUsername('test_user')
+            ->setEmail('test@example.test')
+            ->setPassword($passwordHash);
+
+        $serializedUser = serialize($user);
+
+        $expectedHash = hash('crc32c', $passwordHash);
+
+        // The original password hash must not be stored in serialized data.
+        self::assertStringNotContainsString(
+            $passwordHash,
+            $serializedUser
+        );
+
+        self::assertStringContainsString(
+            $expectedHash,
+            $serializedUser
+        );
+
+        $restoredUser = unserialize($serializedUser);
+
+        self::assertInstanceOf(User::class, $restoredUser);
+
+        self::assertSame(
+            $expectedHash,
+            $restoredUser->getPassword()
+        );
+
+        // Serialization must not modify the original entity.
+        self::assertSame(
+            $passwordHash,
+            $user->getPassword()
+        );
+
+        // Other user information must remain available.
+        self::assertSame(
+            $user->getUsername(),
+            $restoredUser->getUsername()
+        );
+
+        self::assertSame(
+            $user->getEmail(),
+            $restoredUser->getEmail()
+        );
+    }
 }
