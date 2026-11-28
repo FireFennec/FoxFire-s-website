@@ -216,29 +216,43 @@ final class EncounterControllerTest extends WebTestCase
         self::assertSelectorTextContains('h2', 'Access Restricted');
     }
 
-    public function testPlayerCanViewTrackerAndStatus(): void
+    public function testPlayerCanViewTracker(): void
     {
         $this->login('ROLE_DND_PLAYER');
 
-        $this->client->request(
+        $ally = $this->combatant(
+            EncounterSideEnum::ALLY
+        );
+
+        $enemy = $this->combatant(
+            EncounterSideEnum::ENEMY
+        );
+
+        $crawler = $this->client->request(
             'GET',
             '/dnd/encounter'
         );
 
         self::assertResponseIsSuccessful();
 
-        $this->client->request(
-            'GET',
-            '/dnd/encounter/hp-status'
+        self::assertCount(
+            1,
+            $crawler->filter(
+                sprintf(
+                    '.encounter-combatant[data-combatant-id="%d"]',
+                    $ally->getId()
+                )
+            )
         );
 
-        self::assertResponseIsSuccessful();
-
-        $json = $this->responseJson();
-
-        self::assertArrayHasKey(
-            'combatants',
-            $json
+        self::assertCount(
+            1,
+            $crawler->filter(
+                sprintf(
+                    '.encounter-combatant[data-combatant-id="%d"]',
+                    $enemy->getId()
+                )
+            )
         );
     }
 
@@ -267,6 +281,41 @@ final class EncounterControllerTest extends WebTestCase
         );
 
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testInvalidCsrfTokenPreventsCombatantDeletion(): void
+    {
+        $this->login('ROLE_DND_DM');
+
+        $combatant = $this->combatant(
+            EncounterSideEnum::ENEMY
+        );
+
+        $combatantId = $combatant->getId();
+
+        $this->client->request(
+            'POST',
+            '/dnd/encounter/' . $combatantId . '/delete',
+            [
+                '_token' => 'invalid-token',
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(403);
+
+        $this->em = static::getContainer()->get(
+            EntityManagerInterface::class
+        );
+
+        $this->em->clear();
+
+        $storedCombatant = $this->em->find(
+            EncounterCombatant::class,
+            $combatantId
+        );
+
+        self::assertNotNull($storedCombatant);
+        self::assertSame(50, $storedCombatant->getCurrentHp());
     }
 
     public function testPlayerCanDamageAlly(): void
@@ -510,6 +559,7 @@ final class EncounterControllerTest extends WebTestCase
         $this->em = static::getContainer()->get(
             EntityManagerInterface::class
         );
+
         $this->em->clear();
 
         $updatedCombatant = $this->em->find(
@@ -522,41 +572,77 @@ final class EncounterControllerTest extends WebTestCase
         return $updatedCombatant;
     }
 
-    public function testDmCanEditCombatantName(): void
+    public function testDmCanCreateCombatantWithFullHp(): void
     {
         $this->login('ROLE_DND_DM');
 
-        $combatant = $this->combatant(EncounterSideEnum::ALLY);
+        $name = 'New combatant ' . bin2hex(random_bytes(6));
+
+        $this->client->request(
+            'GET',
+            '/dnd/encounter/new'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $form = $this->client->getCrawler()
+            ->selectButton('Add Combatant')
+            ->form();
+
+        $this->client->submit($form, [
+            'encounter_combatant[name]' => $name,
+            'encounter_combatant[side]' => EncounterSideEnum::ENEMY->value,
+            'encounter_combatant[maxHp]' => '120',
+            'encounter_combatant[initiative]' => '18',
+        ]);
+
+        $this->em = static::getContainer()->get(
+            EntityManagerInterface::class
+        );
+
+        $this->em->clear();
+
+        $combatant = $this->em
+            ->getRepository(EncounterCombatant::class)
+            ->findOneBy(['name' => $name]);
+
+        if ($combatant instanceof EncounterCombatant) {
+            $this->remember($combatant);
+        }
+
+        self::assertResponseRedirects('/dnd/encounter');
+        self::assertNotNull($combatant);
+
+        self::assertSame($name, $combatant->getName());
+        self::assertSame(EncounterSideEnum::ENEMY, $combatant->getSide());
+        self::assertSame(120, $combatant->getMaxHp());
+        self::assertSame(120, $combatant->getCurrentHp());
+        self::assertSame(18, $combatant->getInitiative());
+    }
+
+    public function testDmCanEditCombatantDetails(): void
+    {
+        $this->login('ROLE_DND_DM');
+
+        $combatant = $this->combatant(
+            EncounterSideEnum::ALLY
+        );
 
         $combatant = $this->editCombatant($combatant, [
             'encounter_combatant[name]' => 'Updated Warrior',
-        ]);
-
-        self::assertSame('Updated Warrior', $combatant->getName());
-    }
-
-    public function testDmCanEditCombatantInitiative(): void
-    {
-        $this->login('ROLE_DND_DM');
-
-        $combatant = $this->combatant(EncounterSideEnum::ENEMY);
-
-        $combatant = $this->editCombatant($combatant, [
             'encounter_combatant[initiative]' => '25',
-        ]);
-
-        self::assertSame(25, $combatant->getInitiative());
-    }
-
-    public function testDmCanChangeCombatantSide(): void
-    {
-        $this->login('ROLE_DND_DM');
-
-        $combatant = $this->combatant(EncounterSideEnum::ALLY);
-
-        $combatant = $this->editCombatant($combatant, [
             'encounter_combatant[side]' => EncounterSideEnum::ENEMY->value,
         ]);
+
+        self::assertSame(
+            'Updated Warrior',
+            $combatant->getName()
+        );
+
+        self::assertSame(
+            25,
+            $combatant->getInitiative()
+        );
 
         self::assertSame(
             EncounterSideEnum::ENEMY,
@@ -606,7 +692,9 @@ final class EncounterControllerTest extends WebTestCase
     private function prepareInitiativeState(): void
     {
         $state = $this->em->find(EncounterState::class, 1);
+
         self::assertNotNull($state);
+
         self::assertSame(
             0,
             $this->em->getRepository(EncounterCombatant::class)->count([]),
@@ -615,8 +703,10 @@ final class EncounterControllerTest extends WebTestCase
 
         $this->originalActiveCombatantId = $state->getActiveCombatant()?->getId();
         $this->originalRoundNumber = $state->getRoundNumber();
+
         $state->setActiveCombatant(null);
         $state->setRoundNumber(1);
+
         $this->em->flush();
     }
 
@@ -626,16 +716,23 @@ final class EncounterControllerTest extends WebTestCase
     private function postInitiativeAction(string $action): void
     {
         $this->client->request('GET', '/dnd/encounter');
+
         self::assertResponseIsSuccessful();
 
         $formId = $action === 'reset'
             ? '#encounter-reset-form'
             : '#encounter-next-turn-form';
+
         $form = $this->client->getCrawler()->filter($formId);
+
         self::assertCount(1, $form);
+
         $tokenInput = $form->filter('input[name="_token"]');
+
         self::assertCount(1, $tokenInput);
+
         $token = $tokenInput->attr('value');
+
         self::assertNotNull($token);
 
         $this->client->request('POST', '/dnd/encounter/' . $action, [
@@ -646,30 +743,50 @@ final class EncounterControllerTest extends WebTestCase
     /**
      * Verifies the persisted encounter round and active combatant.
      */
-    private function assertInitiativeState(?int $activeCombatantId, int $roundNumber): void
-    {
-        $this->em = static::getContainer()->get(EntityManagerInterface::class);
+    private function assertInitiativeState(
+        ?int $activeCombatantId,
+        int $roundNumber
+    ): void {
+        $this->em = static::getContainer()->get(
+            EntityManagerInterface::class
+        );
+
         $this->em->clear();
+
         $state = $this->em->find(EncounterState::class, 1);
+
         self::assertNotNull($state);
-        self::assertSame($activeCombatantId, $state->getActiveCombatant()?->getId());
-        self::assertSame($roundNumber, $state->getRoundNumber());
+
+        self::assertSame(
+            $activeCombatantId,
+            $state->getActiveCombatant()?->getId()
+        );
+
+        self::assertSame(
+            $roundNumber,
+            $state->getRoundNumber()
+        );
     }
 
     public function testEncounterStartsWithHighestInitiative(): void
     {
         $this->login('ROLE_DND_DM');
         $this->prepareInitiativeState();
+
         $this->combatant(EncounterSideEnum::ALLY, initiative: 10);
         $highest = $this->combatant(EncounterSideEnum::ENEMY, initiative: 20);
         $this->combatant(EncounterSideEnum::ALLY, initiative: 15);
 
         $this->postInitiativeAction('next-turn');
+
         self::assertResponseIsSuccessful();
+
         $json = $this->responseJson();
+
         self::assertTrue($json['success']);
         self::assertSame($highest->getId(), $json['activeCombatantId']);
         self::assertSame(1, $json['roundNumber']);
+
         $this->assertInitiativeState($highest->getId(), 1);
     }
 
@@ -677,16 +794,21 @@ final class EncounterControllerTest extends WebTestCase
     {
         $this->login('ROLE_DND_DM');
         $this->prepareInitiativeState();
+
         $first = $this->combatant(EncounterSideEnum::ALLY, initiative: 20);
         $second = $this->combatant(EncounterSideEnum::ENEMY, initiative: 20);
         $third = $this->combatant(EncounterSideEnum::ALLY, initiative: 10);
 
         foreach ([$first, $second, $third] as $combatant) {
             $this->postInitiativeAction('next-turn');
+
             self::assertResponseIsSuccessful();
+
             $json = $this->responseJson();
+
             self::assertSame($combatant->getId(), $json['activeCombatantId']);
             self::assertSame(1, $json['roundNumber']);
+
             $this->assertInitiativeState($combatant->getId(), 1);
         }
     }
@@ -695,6 +817,7 @@ final class EncounterControllerTest extends WebTestCase
     {
         $this->login('ROLE_DND_DM');
         $this->prepareInitiativeState();
+
         $first = $this->combatant(EncounterSideEnum::ALLY, initiative: 20);
         $last = $this->combatant(EncounterSideEnum::ENEMY, initiative: 10);
 
@@ -708,49 +831,109 @@ final class EncounterControllerTest extends WebTestCase
 
         foreach ($expectedTurns as [$combatantId, $roundNumber]) {
             $this->postInitiativeAction('next-turn');
+
             self::assertResponseIsSuccessful();
+
             $json = $this->responseJson();
+
             self::assertSame($combatantId, $json['activeCombatantId']);
             self::assertSame($roundNumber, $json['roundNumber']);
+
             $this->assertInitiativeState($combatantId, $roundNumber);
         }
+    }
+
+    public function testNextTurnWithoutCombatantsResetsEncounterState(): void
+    {
+        $this->login('ROLE_DND_DM');
+        $this->prepareInitiativeState();
+
+        $state = $this->em->find(
+            EncounterState::class,
+            1
+        );
+
+        self::assertNotNull($state);
+
+        $state->setRoundNumber(3);
+
+        $this->em->flush();
+
+        $this->assertInitiativeState(null, 3);
+
+        $this->postInitiativeAction('next-turn');
+
+        self::assertResponseIsSuccessful();
+
+        $json = $this->responseJson();
+
+        self::assertTrue($json['success']);
+        self::assertNull($json['activeCombatantId']);
+        self::assertSame(1, $json['roundNumber']);
+
+        $this->assertInitiativeState(null, 1);
     }
 
     public function testResetEncounterRestoresInitialState(): void
     {
         $this->login('ROLE_DND_DM');
         $this->prepareInitiativeState();
-        $ally = $this->combatant(EncounterSideEnum::ALLY, hp: 35, max: 100, initiative: 20);
-        $this->combatant(EncounterSideEnum::ENEMY, hp: 15, max: 50, initiative: 10);
+
+        $ally = $this->combatant(
+            EncounterSideEnum::ALLY,
+            hp: 35,
+            max: 100,
+            initiative: 20
+        );
+
+        $this->combatant(
+            EncounterSideEnum::ENEMY,
+            hp: 15,
+            max: 50,
+            initiative: 10
+        );
 
         // Advance the encounter to round two.
         for ($i = 0; $i < 3; $i++) {
             $this->postInitiativeAction('next-turn');
+
             self::assertResponseIsSuccessful();
         }
+
         $this->assertInitiativeState($ally->getId(), 2);
 
         $this->client->request('GET', '/dnd/encounter/hp-status');
+
         self::assertResponseIsSuccessful();
+
         $before = $this->responseJson()['combatants'];
 
         $this->postInitiativeAction('reset');
+
         self::assertResponseIsSuccessful();
+
         $json = $this->responseJson();
+
         self::assertTrue($json['success']);
         self::assertNull($json['activeCombatantId']);
         self::assertSame(1, $json['roundNumber']);
+
         $this->assertInitiativeState(null, 1);
 
         $this->client->request('GET', '/dnd/encounter/hp-status');
+
         self::assertResponseIsSuccessful();
+
         $after = $this->responseJson();
+
         self::assertNull($after['activeCombatantId']);
         self::assertSame(1, $after['roundNumber']);
         self::assertSame($before, $after['combatants']);
 
         $this->postInitiativeAction('next-turn');
+
         self::assertResponseIsSuccessful();
+
         $this->assertInitiativeState($ally->getId(), 1);
     }
 
@@ -758,9 +941,16 @@ final class EncounterControllerTest extends WebTestCase
     {
         $this->login('ROLE_DND_DM');
         $this->prepareInitiativeState();
-        $combatant = $this->combatant(EncounterSideEnum::ALLY, initiative: 20);
+
+        $combatant = $this->combatant(
+            EncounterSideEnum::ALLY,
+            initiative: 20
+        );
+
         $this->postInitiativeAction('next-turn');
+
         self::assertResponseIsSuccessful();
+
         $this->assertInitiativeState($combatant->getId(), 1);
 
         // Even a DM must provide a valid CSRF token.
@@ -768,20 +958,138 @@ final class EncounterControllerTest extends WebTestCase
             $this->client->request('POST', '/dnd/encounter/' . $action, [
                 '_token' => 'invalid-token',
             ]);
+
             self::assertResponseStatusCodeSame(403);
+
             $this->assertInitiativeState($combatant->getId(), 1);
         }
 
         $this->login('ROLE_DND_PLAYER');
+
         $this->client->request('GET', '/dnd/encounter');
+
         self::assertResponseIsSuccessful();
         self::assertSelectorNotExists('#encounter-next-turn-form');
         self::assertSelectorNotExists('#encounter-reset-form');
 
         foreach (['next-turn', 'reset'] as $action) {
             $this->client->request('POST', '/dnd/encounter/' . $action);
+
             self::assertResponseStatusCodeSame(403);
+
             $this->assertInitiativeState($combatant->getId(), 1);
         }
+    }
+
+    public function testDeletingActiveCombatantAllowsEncounterToContinue(): void
+    {
+        $this->login('ROLE_DND_DM');
+        $this->prepareInitiativeState();
+
+        $first = $this->combatant(
+            EncounterSideEnum::ALLY,
+            initiative: 25
+        );
+
+        $second = $this->combatant(
+            EncounterSideEnum::ENEMY,
+            initiative: 20
+        );
+
+        $third = $this->combatant(
+            EncounterSideEnum::ALLY,
+            initiative: 10
+        );
+
+        $firstId = $first->getId();
+        $secondId = $second->getId();
+        $thirdId = $third->getId();
+
+        // Start the encounter.
+        $this->postInitiativeAction('next-turn');
+
+        self::assertResponseIsSuccessful();
+
+        $this->assertInitiativeState($firstId, 1);
+
+        // Get the CSRF token from the active combatant's delete form.
+        $this->client->request(
+            'GET',
+            '/dnd/encounter'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $deleteForm = $this->client->getCrawler()->filter(
+            sprintf(
+                'form[action="/dnd/encounter/%d/delete"]',
+                $firstId
+            )
+        );
+
+        self::assertCount(1, $deleteForm);
+
+        $tokenInput = $deleteForm->filter(
+            'input[name="_token"]'
+        );
+
+        self::assertCount(1, $tokenInput);
+
+        $token = $tokenInput->attr('value');
+
+        self::assertNotNull($token);
+
+        // Delete the currently active combatant.
+        $this->client->request(
+            'POST',
+            '/dnd/encounter/' . $firstId . '/delete',
+            [
+                '_token' => $token,
+            ]
+        );
+
+        self::assertResponseRedirects('/dnd/encounter');
+
+        $this->em = static::getContainer()->get(
+            EntityManagerInterface::class
+        );
+
+        $this->em->clear();
+
+        // Verify that only the selected combatant was deleted.
+        self::assertNull(
+            $this->em->find(EncounterCombatant::class, $firstId)
+        );
+
+        self::assertNotNull(
+            $this->em->find(EncounterCombatant::class, $secondId)
+        );
+
+        self::assertNotNull(
+            $this->em->find(EncounterCombatant::class, $thirdId)
+        );
+
+        // The database must clear the deleted active combatant reference.
+        $this->assertInitiativeState(null, 1);
+
+        // Continue with the highest remaining initiative.
+        $this->postInitiativeAction('next-turn');
+
+        self::assertResponseIsSuccessful();
+
+        $json = $this->responseJson();
+
+        self::assertTrue($json['success']);
+        self::assertSame($secondId, $json['activeCombatantId']);
+        self::assertSame(1, $json['roundNumber']);
+
+        $this->assertInitiativeState($secondId, 1);
+
+        // Verify that the remaining initiative order still works.
+        $this->postInitiativeAction('next-turn');
+
+        self::assertResponseIsSuccessful();
+
+        $this->assertInitiativeState($thirdId, 1);
     }
 }
