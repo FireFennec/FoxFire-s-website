@@ -38,6 +38,42 @@ final class ShoppingListController extends AbstractController
     }
 
     /**
+     * Returns the current shopping list state of the authenticated user.
+     */
+    #[Route('/state', name: 'app_shopping_list_state', methods: ['GET'])]
+    public function state(
+        ShoppingListItemRepository $repository
+    ): JsonResponse {
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $items = [];
+
+        foreach ($repository->findByUser($user) as $item) {
+            $items[] = [
+                'id' => $item->getId(),
+                'name' => $item->getName(),
+                'isPurchased' => $item->isPurchased(),
+                'html' => $this->renderView('shoppingList/_item.html.twig', [
+                    'item' => $item,
+                ]),
+            ];
+        }
+
+        $response = $this->json([
+            'success' => true,
+            'items' => $items,
+        ]);
+
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /**
      * Adds a new item to the authenticated user's shopping list.
      */
     #[Route('/add', name: 'app_shopping_list_add', methods: ['POST'])]

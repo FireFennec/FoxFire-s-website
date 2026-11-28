@@ -36,6 +36,11 @@ function initShoppingList() {
 
     let pendingRequests = 0;
     let isClearing = false;
+    let isSynchronizing = false;
+    let mutationVersion = 0;
+
+    const stateUrl = items.dataset.stateUrl;
+    const syncInterval = 2000;
 
     /**
      * Displays an error message.
@@ -97,9 +102,116 @@ function initShoppingList() {
     }
 
     /**
+     * Synchronizes shopping list items with the server state.
+     */
+    function synchronizeItems(serverItems) {
+        const currentItems = new Map(
+            Array.from(items.children).map(item => [
+                item.dataset.itemId,
+                item
+            ])
+        );
+
+        const serverIds = new Set(
+            serverItems.map(item => String(item.id))
+        );
+
+        // Remove products that no longer exist on the server.
+        for (const [id, element] of currentItems) {
+            if (!serverIds.has(id)) {
+                element.remove();
+            }
+        }
+
+        // Add missing products and update existing ones.
+        for (const serverItem of serverItems) {
+            const id = String(serverItem.id);
+            const existingItem = currentItems.get(id);
+
+            if (!existingItem) {
+                items.insertAdjacentHTML('beforeend', serverItem.html);
+                continue;
+            }
+
+            const checkbox = existingItem.querySelector(
+                '.shopping-list-checkbox'
+            );
+
+            if (checkbox) {
+                checkbox.checked = serverItem.isPurchased;
+            }
+
+            existingItem.classList.toggle(
+                'is-purchased',
+                serverItem.isPurchased
+            );
+        }
+
+        updateEmptyState();
+        updateProgress();
+    }
+
+    /**
+     * Fetches the latest shopping list state from the server.
+     */
+    async function synchronizeShoppingList() {
+        if (
+            !stateUrl ||
+            isSynchronizing ||
+            isClearing ||
+            pendingRequests > 0 ||
+            clearDialog.open ||
+            document.hidden ||
+            !items.isConnected
+        ) {
+            return;
+        }
+
+        isSynchronizing = true;
+
+        const requestVersion = mutationVersion;
+
+        try {
+            const response = await fetch(stateUrl, {
+                method: 'GET',
+                cache: 'no-store',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+
+            if (
+                !data.success ||
+                !Array.isArray(data.items) ||
+                pendingRequests > 0 ||
+                isClearing ||
+                clearDialog.open ||
+                mutationVersion !== requestVersion ||
+                !items.isConnected
+            ) {
+                return;
+            }
+
+            synchronizeItems(data.items);
+        } catch (error) {
+            console.warn('Shopping list synchronization failed.', error);
+        } finally {
+            isSynchronizing = false;
+        }
+    }
+
+    /**
      * Sends an asynchronous form request to the server.
      */
     async function sendRequest(form) {
+        mutationVersion++;
         pendingRequests++;
         clearButton.disabled = true;
 
@@ -157,7 +269,10 @@ function initShoppingList() {
             updateEmptyState();
             updateProgress();
 
-            document.getElementById('shopping-list-product-name').focus();
+            // Restore input focus without changing the scroll position.
+            document.getElementById('shopping-list-product-name').focus({
+                preventScroll: true
+            });
         } catch (error) {
             showError(error.message);
         } finally {
@@ -318,7 +433,10 @@ function initShoppingList() {
 
             clearDialog.close();
 
-            document.getElementById('shopping-list-product-name').focus();
+            // Restore input focus without causing an automatic scroll.
+            document.getElementById('shopping-list-product-name').focus({
+                preventScroll: true
+            });
         } catch (error) {
             clearDialog.close();
             showError(error.message);
@@ -333,6 +451,43 @@ function initShoppingList() {
 
     updateEmptyState();
     updateProgress();
+
+    // Start automatic shopping list synchronization.
+    const pollingTimer = window.setInterval(
+        synchronizeShoppingList,
+        syncInterval
+    );
+
+    /**
+     * Stops polling and removes navigation event listeners.
+     */
+    function stopPolling() {
+        window.clearInterval(pollingTimer);
+
+        // Invalidate any synchronization request still in progress.
+        mutationVersion++;
+
+        document.removeEventListener(
+            'turbo:before-cache',
+            stopPolling
+        );
+
+        document.removeEventListener(
+            'turbo:before-render',
+            stopPolling
+        );
+    }
+
+    // Stop polling before Turbo replaces or caches the page.
+    document.addEventListener(
+        'turbo:before-cache',
+        stopPolling
+    );
+
+    document.addEventListener(
+        'turbo:before-render',
+        stopPolling
+    );
 }
 
 // Initialize the shopping list on regular and Turbo page loads.
