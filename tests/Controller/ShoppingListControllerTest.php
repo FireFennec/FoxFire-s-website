@@ -584,4 +584,333 @@ final class ShoppingListControllerTest extends WebTestCase
 
         self::assertSame(2, $this->countItems($userId));
     }
+
+    /* ======================================================================
+   Dynamic Shopping List Synchronization
+   ====================================================================== */
+
+    /**
+     * Fetches the current shopping list state.
+     *
+     * @return array<string, mixed>
+     */
+    private function fetchState(): array
+    {
+        $this->em->clear();
+
+        $this->client->request(
+            'GET',
+            '/shopping-list/state',
+            [],
+            [],
+            [
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+            ]
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $json = $this->responseJson();
+
+        self::assertTrue($json['success']);
+        self::assertArrayHasKey('items', $json);
+        self::assertIsArray($json['items']);
+
+        return $json;
+    }
+
+    public function testGuestCannotAccessShoppingListState(): void
+    {
+        $this->client->request(
+            'GET',
+            '/shopping-list/state',
+            [],
+            [],
+            [
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+            ]
+        );
+
+        self::assertContains(
+            $this->client->getResponse()->getStatusCode(),
+            [
+                Response::HTTP_FOUND,
+                Response::HTTP_UNAUTHORIZED,
+                Response::HTTP_FORBIDDEN,
+            ]
+        );
+    }
+
+    public function testStateReturnsOnlyOwnItems(): void
+    {
+        $user = $this->login();
+        $otherUser = $this->createUser();
+
+        $firstItem = $this->createItem(
+            $user,
+            'Milk'
+        );
+
+        $secondItem = $this->createItem(
+            $user,
+            'Bread',
+            true
+        );
+
+        $otherItem = $this->createItem(
+            $otherUser,
+            'Private product'
+        );
+
+        $firstItemId = $firstItem->getId();
+        $secondItemId = $secondItem->getId();
+        $otherItemId = $otherItem->getId();
+
+        $json = $this->fetchState();
+
+        self::assertCount(2, $json['items']);
+
+        // Verify ownership and the original item order.
+        self::assertSame(
+            [$firstItemId, $secondItemId],
+            array_column($json['items'], 'id')
+        );
+
+        self::assertNotContains(
+            $otherItemId,
+            array_column($json['items'], 'id')
+        );
+
+        // Verify the first product.
+        self::assertSame('Milk', $json['items'][0]['name']);
+        self::assertFalse($json['items'][0]['isPurchased']);
+
+        self::assertStringContainsString(
+            'Milk',
+            $json['items'][0]['html']
+        );
+
+        // Verify the second product.
+        self::assertSame('Bread', $json['items'][1]['name']);
+        self::assertTrue($json['items'][1]['isPurchased']);
+
+        self::assertStringContainsString(
+            'is-purchased',
+            $json['items'][1]['html']
+        );
+
+        // Ensure that synchronization responses are not cached.
+        self::assertTrue(
+            $this->client
+                ->getResponse()
+                ->headers
+                ->hasCacheControlDirective('no-store')
+        );
+    }
+
+    public function testStateReflectsNewlyAddedItem(): void
+    {
+        $this->login();
+
+        // Verify the initial empty state.
+        $json = $this->fetchState();
+
+        self::assertSame([], $json['items']);
+
+        // Add a new product.
+        $this->post('/shopping-list/add', [
+            '_token' => $this->csrf(
+                '#shopping-list-add-form'
+            ),
+            'name' => 'Apple',
+        ]);
+
+        self::assertResponseStatusCodeSame(
+            Response::HTTP_CREATED
+        );
+
+        $addResponse = $this->responseJson();
+
+        self::assertTrue($addResponse['success']);
+
+        $itemId = $addResponse['item']['id'];
+
+        // Fetch the updated shopping list state.
+        $json = $this->fetchState();
+
+        self::assertCount(1, $json['items']);
+
+        self::assertSame(
+            $itemId,
+            $json['items'][0]['id']
+        );
+
+        self::assertSame(
+            'Apple',
+            $json['items'][0]['name']
+        );
+
+        self::assertFalse(
+            $json['items'][0]['isPurchased']
+        );
+
+        self::assertStringContainsString(
+            'Apple',
+            $json['items'][0]['html']
+        );
+
+        self::assertStringContainsString(
+            sprintf('data-item-id="%d"', $itemId),
+            $json['items'][0]['html']
+        );
+    }
+
+    public function testStateReflectsPurchasedStatusChanges(): void
+    {
+        $user = $this->login();
+
+        $item = $this->createItem(
+            $user,
+            'Milk'
+        );
+
+        $itemId = $item->getId();
+
+        $formSelector = sprintf(
+            '.shopping-list-item[data-item-id="%d"] .shopping-list-toggle-form',
+            $itemId
+        );
+
+        // Verify the initial purchased status.
+        $json = $this->fetchState();
+
+        self::assertCount(1, $json['items']);
+        self::assertFalse($json['items'][0]['isPurchased']);
+
+        // Mark the product as purchased.
+        $this->post(
+            '/shopping-list/' . $itemId . '/toggle',
+            [
+                '_token' => $this->csrf($formSelector),
+            ]
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $json = $this->fetchState();
+
+        self::assertCount(1, $json['items']);
+        self::assertSame($itemId, $json['items'][0]['id']);
+        self::assertTrue($json['items'][0]['isPurchased']);
+
+        self::assertStringContainsString(
+            'is-purchased',
+            $json['items'][0]['html']
+        );
+
+        // Mark the product as not purchased.
+        $this->post(
+            '/shopping-list/' . $itemId . '/toggle',
+            [
+                '_token' => $this->csrf($formSelector),
+            ]
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $json = $this->fetchState();
+
+        self::assertCount(1, $json['items']);
+        self::assertSame($itemId, $json['items'][0]['id']);
+        self::assertFalse($json['items'][0]['isPurchased']);
+
+        self::assertStringNotContainsString(
+            'is-purchased',
+            $json['items'][0]['html']
+        );
+    }
+
+    public function testStateReflectsDeletedAndClearedItems(): void
+    {
+        $user = $this->login();
+
+        $firstItem = $this->createItem(
+            $user,
+            'Milk'
+        );
+
+        $secondItem = $this->createItem(
+            $user,
+            'Bread',
+            true
+        );
+
+        $thirdItem = $this->createItem(
+            $user,
+            'Cheese'
+        );
+
+        $firstItemId = $firstItem->getId();
+        $secondItemId = $secondItem->getId();
+        $thirdItemId = $thirdItem->getId();
+
+        // Verify the initial shopping list state.
+        $json = $this->fetchState();
+
+        self::assertCount(3, $json['items']);
+
+        self::assertSame(
+            [$firstItemId, $secondItemId, $thirdItemId],
+            array_column($json['items'], 'id')
+        );
+
+        // Remove one product.
+        $this->post(
+            '/shopping-list/' . $secondItemId . '/delete',
+            [
+                '_token' => $this->csrf(sprintf(
+                    '.shopping-list-item[data-item-id="%d"] .shopping-list-delete-form',
+                    $secondItemId
+                )),
+            ]
+        );
+
+        self::assertResponseIsSuccessful();
+
+        // Verify that the removed product is no longer returned.
+        $json = $this->fetchState();
+
+        self::assertCount(2, $json['items']);
+
+        self::assertNotContains(
+            $secondItemId,
+            array_column($json['items'], 'id')
+        );
+
+        self::assertSame(
+            [$firstItemId, $thirdItemId],
+            array_column($json['items'], 'id')
+        );
+
+        // Remove all remaining products.
+        $this->post('/shopping-list/clear-all', [
+            '_token' => $this->csrf(
+                '#shopping-list-clear-form'
+            ),
+        ]);
+
+        self::assertResponseIsSuccessful();
+
+        $clearResponse = $this->responseJson();
+
+        self::assertTrue($clearResponse['success']);
+        self::assertSame(2, $clearResponse['deletedItems']);
+
+        // Verify that the synchronization endpoint returns an empty list.
+        $json = $this->fetchState();
+
+        self::assertSame([], $json['items']);
+    }
 }

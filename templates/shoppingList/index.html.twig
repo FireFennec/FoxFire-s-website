@@ -82,7 +82,8 @@
 
                 {# Personal shopping list items. #}
                 <ul id="shopping-list-items"
-                    class="shopping-list-items">
+                    class="shopping-list-items"
+                    data-state-url="{{ path('app_shopping_list_state') }}">
 
                     {% for item in items %}
                         {% include 'shoppingList/_item.html.twig' with {
