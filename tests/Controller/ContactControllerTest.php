@@ -17,18 +17,6 @@ class ContactControllerTest extends WebTestCase
 {
     private const PROFILE_EMAIL = 'about-me-test@example.com';
 
-    public function testAboutMePageLoadsSuccessfully(): void
-    {
-        $client = static::createClient();
-        $this->createContact();
-
-        $client->request('GET', '/aboutMe');
-
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'About me');
-        self::assertSelectorExists('section.about-section');
-    }
-
     public function testPublicContactInformationIsVisibleToGuests(): void
     {
         $client = static::createClient();
@@ -37,6 +25,9 @@ class ContactControllerTest extends WebTestCase
         $crawler = $client->request('GET', '/aboutMe');
 
         self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'About me');
+        self::assertSelectorExists('section.about-section');
+
         $this->assertContactRow($crawler, 'Email', self::PROFILE_EMAIL);
         $this->assertContactRow($crawler, 'Telegram', 'TestTelegram');
         $this->assertContactRow($crawler, 'Discord', 'test_discord');
