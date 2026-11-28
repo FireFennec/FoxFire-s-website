@@ -14,14 +14,26 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 class CookingRecipeControllerTest extends WebTestCase
 {
-    public function testRecipeListLoadsSuccessfully(): void
+    public function testEmptyRecipeListDisplaysEmptyState(): void
     {
         $client = static::createClient();
 
         $client->request('GET', '/cooking-recipes/');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Cooking recipes');
+
+        self::assertSelectorTextContains(
+            'h1',
+            'Cooking recipes'
+        );
+
+        self::assertSelectorTextContains(
+            '.recipes-empty',
+            'No recipes have been added yet.'
+        );
+
+        self::assertSelectorNotExists('.recipe-row');
+        self::assertSelectorNotExists('.recipes-pagination');
     }
 
     public function testRecipeListDisplaysSavedRecipe(): void
@@ -405,6 +417,44 @@ class CookingRecipeControllerTest extends WebTestCase
         ]));
     }
 
+    public function testRecipeWithoutCookingProcessIsNotCreated(): void
+    {
+        $client = static::createClient();
+        $this->loginAsCookingAdmin($client);
+
+        $crawler = $client->request('GET', '/cooking-recipes/create');
+
+        $token = $crawler
+            ->filter('input[name="cooking_recipe[_token]"]')
+            ->attr('value');
+
+        $client->request('POST', '/cooking-recipes/create', [
+            'cooking_recipe' => [
+                'recipeName' => 'Recipe Without Cooking Process',
+                'ingredients' => ['Flour', 'Milk'],
+                'cookingProcess' => '',
+                '_token' => $token,
+            ],
+        ]);
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'body',
+            'Cooking process cannot be empty.'
+        );
+
+        $repository = static::getContainer()->get(
+            CookingRecipeRepository::class
+        );
+
+        self::assertNull(
+            $repository->findOneBy([
+                'recipeName' => 'Recipe Without Cooking Process',
+            ])
+        );
+    }
+
     public function testWhitespaceOnlyIngredientIsNotAccepted(): void
     {
         $client = static::createClient();
@@ -569,6 +619,53 @@ class CookingRecipeControllerTest extends WebTestCase
         $client->request('GET', '/cooking-recipes/create');
 
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testRegularUserCannotEditRecipe(): void
+    {
+        $client = static::createClient();
+
+        $recipe = $this->createRecipe();
+        $id = $recipe->getId();
+
+        $user = $this->createUserWithRoles();
+        $client->loginUser($user);
+
+        $client->request('GET', '/cooking-recipes/' . $id . '/edit');
+
+        self::assertResponseStatusCodeSame(403);
+
+        $client->request('POST', '/cooking-recipes/' . $id . '/edit', [
+            'cooking_recipe' => [
+                'recipeName' => 'Unauthorized Recipe Update',
+                'ingredients' => ['Changed ingredient'],
+                'cookingProcess' => 'Changed instructions.',
+            ],
+        ]);
+
+        self::assertResponseStatusCodeSame(403);
+
+        $entityManager = static::getContainer()->get(
+            EntityManagerInterface::class
+        );
+
+        $entityManager->clear();
+
+        $storedRecipe = $entityManager->find(CookingRecipe::class, $id);
+
+        self::assertNotNull($storedRecipe);
+        self::assertSame(
+            'Test Mac and Cheese',
+            $storedRecipe->getRecipeName()
+        );
+        self::assertSame(
+            ['Macaroni', 'Cheddar', 'Milk'],
+            $storedRecipe->getIngredients()
+        );
+        self::assertSame(
+            'Cook the pasta and prepare the cheese sauce.',
+            $storedRecipe->getCookingProcess()
+        );
     }
 
     /** @param list<string> $roleNames */
