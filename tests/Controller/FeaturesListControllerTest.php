@@ -17,29 +17,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 class FeaturesListControllerTest extends WebTestCase
 {
-    public function testFeatureListLoadsSuccessfully(): void
-    {
-        $client = static::createClient();
-
-        $crawler = $client->request('GET', '/feature/list');
-
-        self::assertResponseIsSuccessful();
-
-        $sections = $crawler->filter('section.features-section');
-
-        self::assertCount(2, $sections);
-
-        self::assertSame(
-            'To Do Features',
-            trim($sections->eq(0)->filter('h2')->text())
-        );
-
-        self::assertSame(
-            'Completed Features',
-            trim($sections->eq(1)->filter('h2')->text())
-        );
-    }
-
     public function testFeaturesAreSeparatedByStatus(): void
     {
         $client = static::createClient();
@@ -359,20 +336,6 @@ class FeaturesListControllerTest extends WebTestCase
         return $feature;
     }
 
-    public function testRepositoryIsRegisteredWithDoctrine(): void
-    {
-        static::createClient();
-
-        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
-
-        $repository = $entityManager->getRepository(WebsiteFeature::class);
-
-        self::assertInstanceOf(
-            WebsiteFeatureRepository::class,
-            $repository
-        );
-    }
-
     public function testFeatureCannotBeCreatedWithBlankFields(): void
     {
         $client = static::createClient();
@@ -542,17 +505,59 @@ class FeaturesListControllerTest extends WebTestCase
         $client = static::createClient();
         $em = static::getContainer()->get(EntityManagerInterface::class);
 
-        $this->createFeature(
-            $em,
-            'Pagination Boundary Feature',
-            'Pagination test.',
-            FeaturesStatusEnum::NEW_FEATURE,
-            FeaturePriorityEnum::SOON
+        for ($i = 1; $i <= 12; ++$i) {
+            $this->createFeature(
+                $em,
+                sprintf('Boundary To Do %02d', $i),
+                'Pagination boundary test.',
+                FeaturesStatusEnum::NEW_FEATURE,
+                FeaturePriorityEnum::SOON
+            );
+
+            $this->createFeature(
+                $em,
+                sprintf('Boundary Completed %02d', $i),
+                'Pagination boundary test.',
+                FeaturesStatusEnum::COMPLETED_FEATURE,
+                FeaturePriorityEnum::SOON
+            );
+        }
+
+        $crawler = $client->request(
+            'GET',
+            '/feature/list?toDoPage=-5&completedPage=99999'
         );
 
-        $crawler = $client->request('GET', '/feature/list?toDoPage=-5&completedPage=99999');
         self::assertResponseIsSuccessful();
-        self::assertCount(1, $crawler->filter('section.features-section')->eq(0)->filter('.feature-row'));
+
+        $sections = $crawler->filter('section.features-section');
+
+        self::assertCount(2, $sections);
+
+        $toDoSection = $sections->eq(0);
+        $completedSection = $sections->eq(1);
+
+        // Negative page numbers must fall back to the first page.
+        self::assertCount(
+            10,
+            $toDoSection->filter('.feature-row')
+        );
+
+        self::assertSame(
+            'Page 1 of 2',
+            trim($toDoSection->filter('.features-page-indicator')->text())
+        );
+
+        // Excessive page numbers must fall back to the last page.
+        self::assertCount(
+            2,
+            $completedSection->filter('.feature-row')
+        );
+
+        self::assertSame(
+            'Page 2 of 2',
+            trim($completedSection->filter('.features-page-indicator')->text())
+        );
     }
 
     public function testFeatureCanBeCreatedWithDeadline(): void
@@ -593,5 +598,250 @@ class FeaturesListControllerTest extends WebTestCase
             '2027-06-15',
             $feature->getDeadlineAt()->format('Y-m-d')
         );
+    }
+
+    public function testRegularUserCannotManageFeatures(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+
+        $suffix = bin2hex(random_bytes(6));
+
+        $user = (new User())
+            ->setUsername('regular_' . $suffix)
+            ->setEmail('regular_' . $suffix . '@example.test')
+            ->setPassword('test-password-not-used-by-loginUser')
+            ->setIsVerified(true);
+
+        $em->persist($user);
+        $em->flush();
+
+        $feature = $this->createFeature(
+            $em,
+            'Protected Feature',
+            'Original description.',
+            FeaturesStatusEnum::NEW_FEATURE,
+            FeaturePriorityEnum::SOON
+        );
+
+        $featureId = $feature->getId();
+
+        self::assertNotNull($featureId);
+
+        $client->loginUser($user);
+
+        $requests = [
+            ['GET', '/feature/createFeature'],
+            ['POST', '/feature/createFeature'],
+            ['GET', '/feature/editFeature/' . $featureId],
+            ['POST', '/feature/editFeature/' . $featureId],
+            ['POST', '/feature/deleteFeature/' . $featureId],
+        ];
+
+        foreach ($requests as [$method, $url]) {
+            $client->request($method, $url);
+
+            self::assertResponseStatusCodeSame(403);
+        }
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+
+        $repository = static::getContainer()->get(
+            WebsiteFeatureRepository::class
+        );
+
+        $storedFeature = $repository->findOne($featureId);
+
+        self::assertNotNull($storedFeature);
+        self::assertSame('Protected Feature', $storedFeature->getName());
+        self::assertSame('Original description.', $storedFeature->getDescription());
+        self::assertSame(FeaturesStatusEnum::NEW_FEATURE, $storedFeature->getStatus());
+        self::assertSame(FeaturePriorityEnum::SOON, $storedFeature->getPriority());
+        self::assertCount(1, $repository->findAll());
+    }
+
+    public function testInvalidEditDoesNotChangeStoredFeature(): void
+    {
+        $client = static::createClient();
+        $this->loginAsAdmin($client);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+
+        $feature = $this->createFeature(
+            $em,
+            'Original Feature',
+            'Original description.',
+            FeaturesStatusEnum::NEW_FEATURE,
+            FeaturePriorityEnum::SOON
+        );
+
+        $featureId = $feature->getId();
+
+        self::assertNotNull($featureId);
+
+        $client->request(
+            'GET',
+            '/feature/editFeature/' . $featureId
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $client->submitForm('Save Changes', [
+            'create_feature_form[name]' => '   ',
+            'create_feature_form[description]' => 'Modified description.',
+            'create_feature_form[status]' => FeaturesStatusEnum::COMPLETED_FEATURE->value,
+            'create_feature_form[priority]' => (string) FeaturePriorityEnum::ASAP->value,
+            'create_feature_form[deadlineAt]' => '2027-06-15',
+        ]);
+
+        self::assertResponseStatusCodeSame(200);
+
+        self::assertSelectorTextContains(
+            'body',
+            'Feature name cannot be empty.'
+        );
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+
+        $repository = static::getContainer()->get(
+            WebsiteFeatureRepository::class
+        );
+
+        $storedFeature = $repository->findOne($featureId);
+
+        self::assertNotNull($storedFeature);
+
+        self::assertSame('Original Feature', $storedFeature->getName());
+        self::assertSame('Original description.', $storedFeature->getDescription());
+        self::assertSame(FeaturesStatusEnum::NEW_FEATURE, $storedFeature->getStatus());
+        self::assertSame(FeaturePriorityEnum::SOON, $storedFeature->getPriority());
+        self::assertNull($storedFeature->getDeadlineAt());
+        self::assertNull($storedFeature->getCompletedAt());
+    }
+
+    public function testFeatureCompletionDateIsPersistedAndCleared(): void
+    {
+        $client = static::createClient();
+        $this->loginAsAdmin($client);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+
+        $feature = $this->createFeature(
+            $em,
+            'Completion Test Feature',
+            'Testing completion date persistence.',
+            FeaturesStatusEnum::NEW_FEATURE,
+            FeaturePriorityEnum::SOON
+        );
+
+        $featureId = $feature->getId();
+
+        self::assertNotNull($featureId);
+        self::assertNull($feature->getCompletedAt());
+
+        $editUrl = '/feature/editFeature/' . $featureId;
+
+        $formData = [
+            'create_feature_form[name]' => 'Completion Test Feature',
+            'create_feature_form[description]' => 'Testing completion date persistence.',
+            'create_feature_form[status]' => FeaturesStatusEnum::COMPLETED_FEATURE->value,
+            'create_feature_form[priority]' => (string) FeaturePriorityEnum::SOON->value,
+        ];
+
+        // Complete the feature.
+        $client->request('GET', $editUrl);
+
+        self::assertResponseIsSuccessful();
+
+        $client->submitForm('Save Changes', $formData);
+
+        self::assertResponseRedirects('/feature/' . $featureId);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+
+        $completedFeature = $em->find(
+            WebsiteFeature::class,
+            $featureId
+        );
+
+        self::assertNotNull($completedFeature);
+        self::assertSame(
+            FeaturesStatusEnum::COMPLETED_FEATURE,
+            $completedFeature->getStatus()
+        );
+
+        self::assertNotNull($completedFeature->getCompletedAt());
+
+        $originalCompletedAt = new DateTimeImmutable(
+            '2025-01-15 12:00:00'
+        );
+
+        // Use a known historical date to detect accidental overwrites.
+        $completedFeature->setCompletedAt($originalCompletedAt);
+        $em->flush();
+
+        // Edit the feature without changing its completed status.
+        $client->request('GET', $editUrl);
+
+        self::assertResponseIsSuccessful();
+
+        $formData['create_feature_form[description]'] =
+            'Updated completed feature description.';
+
+        $client->submitForm('Save Changes', $formData);
+
+        self::assertResponseRedirects('/feature/' . $featureId);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+
+        $updatedFeature = $em->find(
+            WebsiteFeature::class,
+            $featureId
+        );
+
+        self::assertNotNull($updatedFeature);
+
+        self::assertSame(
+            'Updated completed feature description.',
+            $updatedFeature->getDescription()
+        );
+
+        self::assertEquals(
+            $originalCompletedAt,
+            $updatedFeature->getCompletedAt()
+        );
+
+        // Reopen the completed feature.
+        $client->request('GET', $editUrl);
+
+        self::assertResponseIsSuccessful();
+
+        $formData['create_feature_form[status]'] =
+            FeaturesStatusEnum::UPDATE_FEATURE->value;
+
+        $client->submitForm('Save Changes', $formData);
+
+        self::assertResponseRedirects('/feature/' . $featureId);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+
+        $reopenedFeature = $em->find(
+            WebsiteFeature::class,
+            $featureId
+        );
+
+        self::assertNotNull($reopenedFeature);
+
+        self::assertSame(
+            FeaturesStatusEnum::UPDATE_FEATURE,
+            $reopenedFeature->getStatus()
+        );
+
+        self::assertNull($reopenedFeature->getCompletedAt());
     }
 }
