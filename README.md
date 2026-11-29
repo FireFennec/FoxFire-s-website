@@ -31,6 +31,22 @@ The application is actively maintained and gradually expanded with new features,
 - Ingredient lists and cooking instructions.
 - Dedicated recipe pages.
 
+### Personal Shopping List
+
+A user-specific shopping list designed for managing everyday purchases.
+
+- Personal shopping lists for registered users.
+- Adding and removing products.
+- Marking products as purchased or unpurchased.
+- Visual shopping progress tracking.
+- Clearing the entire list with a confirmation dialog.
+- Dynamic updates without full page reloads.
+- Automatic synchronization across multiple browser tabs and devices.
+- Persistent storage of shopping list items in the database.
+- User-specific access restrictions to prevent access to other users' shopping lists.
+- CSRF protection for shopping list modifications.
+- Dedicated login and registration options for unauthenticated visitors.
+
 ### User Authentication and Security
 
 - User registration and authentication.
