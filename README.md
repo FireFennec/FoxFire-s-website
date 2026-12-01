@@ -58,6 +58,22 @@ A user-specific shopping list designed for managing everyday purchases.
 - Terms and conditions acceptance tracking.
 - User account management.
 
+### User Profile Pictures
+
+- Uploading, replacing, and removing personal profile pictures.
+- Default profile picture for users without a custom image.
+- Support for JPEG, PNG, and WebP image formats.
+- Maximum upload size of 2 MB.
+- Maximum image dimensions of 4096 × 4096 pixels.
+- Automatic image cropping, resizing to 256 × 256 pixels, and WebP conversion.
+- Secure image storage outside the public directory.
+- Authenticated access to personal profile pictures.
+- Immediate profile picture updates without manual page refreshes.
+- Automatic removal of replaced images.
+- Confirmation dialog before profile picture removal.
+- CSRF protection for profile picture modifications.
+- Automatic image cleanup when a user account is deleted through the administration interface.
+
 ### Administration
 
 - Administration interface powered by EasyAdmin.
@@ -82,6 +98,7 @@ An interactive combat management tool designed for Dungeons & Dragons sessions.
 | Technology | Purpose |
 |---|---|
 | PHP 8.5 | Backend development |
+| PHP GD | Image processing and WebP conversion |
 | Symfony 7.4 LTS | Application framework |
 | Doctrine ORM 3.6 | Object-relational mapping |
 | PostgreSQL 16 | Relational database |
@@ -134,7 +151,8 @@ Before installing the application, make sure the following software is available
 - PostgreSQL 16.
 - Git.
 - Symfony CLI recommended.
-- PHP extensions required by Composer dependencies, including PDO PostgreSQL, Ctype, Iconv, XML, DOM, and Mbstring.
+- PHP extensions required by Composer dependencies, including PDO PostgreSQL, Ctype, Iconv, XML, DOM, Mbstring, and GD.
+- GD support for JPEG, PNG, and WebP image processing.
 - An SMTP server or local email testing service for email verification.
 
 Node.js and npm are not required for the standard frontend build because the project uses Symfony AssetMapper and SymfonyCasts Tailwind Bundle.
@@ -160,6 +178,12 @@ Verify that the installed PHP version and extensions satisfy the project require
 composer check-platform-reqs
 ```
 
+Verify GD support:
+
+```bash
+php --ri gd
+```
+
 ### 3. Configure environment variables
 
 Create a `.env.local` file in the root directory of the project.
@@ -177,6 +201,16 @@ APP_CONTACT_EMAIL=contact@example.com
 Replace the example database credentials and application secret with your own values.
 
 Local environment configuration and sensitive credentials must not be committed to version control.
+
+Profile pictures are stored outside the public directory. By default, the application uses a separate storage directory for each Symfony environment.
+
+```dotenv
+PROFILE_PICTURES_DIR="%kernel.project_dir%/var/uploads/profile-pictures/%kernel.environment%"
+```
+
+The storage location can be customized using the `PROFILE_PICTURES_DIR` environment variable.
+
+The configured directory must be writable by the application.
 
 ### 4. Set up the database
 
@@ -236,6 +270,8 @@ The project includes automated tests covering controllers, entities, repositorie
 
 PHPUnit is used as the testing framework, together with Symfony's testing tools and DAMA Doctrine Test Bundle.
 
+Profile picture tests cover image processing, file validation, secure file paths, image replacement and removal, access permissions, CSRF protection, user isolation, and automatic file cleanup when an account is deleted.
+
 ### Prepare the test database
 
 The test environment uses a separate database with the `_test` suffix, as configured in Doctrine.
@@ -276,7 +312,15 @@ php bin/phpunit tests/Controller
 php bin/phpunit tests/Entity
 ```
 
+### Run service tests
+
+```bash
+php bin/phpunit tests/Service
+```
+
 Database changes made during supported tests are isolated using DAMA Doctrine Test Bundle.
+
+Profile picture tests use temporary image files and separate test storage to avoid modifying development or production images.
 
 ## Code Quality
 
@@ -321,6 +365,12 @@ php bin/console cache:clear --env=prod
 ```
 
 Production credentials and environment variables must be configured separately and securely.
+
+Production profile pictures should be stored in a persistent, writable directory outside the public web root. The storage directory should be preserved across deployments and included in regular backups.
+
+The production storage directory can be configured using the `PROFILE_PICTURES_DIR` environment variable.
+
+Ensure that the GD extension with JPEG, PNG, and WebP support is enabled in both the production PHP CLI and web server environments.
 
 ## Development Workflow
 

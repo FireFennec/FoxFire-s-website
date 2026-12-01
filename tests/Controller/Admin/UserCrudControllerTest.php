@@ -12,6 +12,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use App\Service\ProfilePictureService;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class UserCrudControllerTest extends WebTestCase
 {
@@ -232,7 +236,9 @@ final class UserCrudControllerTest extends WebTestCase
         $userId = $user->getId();
 
         $controller = new UserCrudController(
-            $container->get(SuperAdminProtection::class)
+            $container->get(SuperAdminProtection::class),
+            $container->get(ProfilePictureService::class),
+            $container->get(LoggerInterface::class)
         );
 
         $controller->deleteEntity($entityManager, $user);
@@ -267,7 +273,9 @@ final class UserCrudControllerTest extends WebTestCase
         $entityManager->flush();
 
         $controller = new UserCrudController(
-            $container->get(SuperAdminProtection::class)
+            $container->get(SuperAdminProtection::class),
+            $container->get(ProfilePictureService::class),
+            $container->get(LoggerInterface::class)
         );
 
         $this->expectException(
@@ -310,7 +318,9 @@ final class UserCrudControllerTest extends WebTestCase
         $deletedUserId = $users[1]->getId();
 
         $controller = new UserCrudController(
-            $container->get(SuperAdminProtection::class)
+            $container->get(SuperAdminProtection::class),
+            $container->get(ProfilePictureService::class),
+            $container->get(LoggerInterface::class)
         );
 
         $controller->deleteEntity($entityManager, $users[1]);
@@ -322,5 +332,91 @@ final class UserCrudControllerTest extends WebTestCase
         self::assertNotNull(
             $entityManager->getRepository(User::class)->find($users[0]->getId())
         );
+    }
+
+    public function testDeletingUserRemovesProfilePicture(): void
+    {
+        self::bootKernel();
+
+        $container = static::getContainer();
+
+        $entityManager = $container->get(
+            EntityManagerInterface::class
+        );
+
+        $profilePictureService = $container->get(
+            ProfilePictureService::class
+        );
+
+        $suffix = bin2hex(random_bytes(6));
+
+        $path = sys_get_temp_dir()
+            . DIRECTORY_SEPARATOR
+            . 'profile_picture_' . $suffix . '.png';
+
+        $filename = null;
+
+        try {
+            // Create a temporary profile picture.
+            $image = imagecreatetruecolor(400, 400);
+
+            self::assertNotFalse($image);
+
+            self::assertTrue(imagepng($image, $path));
+
+            $file = new UploadedFile(
+                $path,
+                basename($path),
+                'image/png',
+                null,
+                true
+            );
+
+            $filename = $profilePictureService->upload($file);
+
+            // Create a user with the uploaded profile picture.
+            $user = (new User())
+                ->setUsername('user_' . $suffix)
+                ->setEmail('user_' . $suffix . '@example.test')
+                ->setPassword('test-password-hash')
+                ->setProfilePicture($filename);
+
+            $entityManager->persist($user);
+            $entityManager->flush();
+
+            $userId = $user->getId();
+
+            self::assertTrue(
+                $profilePictureService->exists($filename)
+            );
+
+            $controller = new UserCrudController(
+                $container->get(SuperAdminProtection::class),
+                $profilePictureService,
+                $container->get(LoggerInterface::class)
+            );
+
+            // Delete the user.
+            $controller->deleteEntity($entityManager, $user);
+
+            $entityManager->clear();
+
+            // Verify that the user was removed from the database.
+            self::assertNull(
+                $entityManager
+                    ->getRepository(User::class)
+                    ->find($userId)
+            );
+
+            // Verify that the profile picture was removed.
+            self::assertFalse(
+                $profilePictureService->exists($filename)
+            );
+        } finally {
+            // Clean up files even if the test fails.
+            $profilePictureService->remove($filename);
+
+            (new Filesystem())->remove($path);
+        }
     }
 }
