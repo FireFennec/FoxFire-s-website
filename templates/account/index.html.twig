@@ -7,6 +7,19 @@
         <div class="page-content page-width-800">
             <h1>My Account</h1>
 
+            {% for message in app.flashes('success') %}
+                <div class="flash-notification flash-notification-success" role="status">
+                    <span class="flash-notification-icon" aria-hidden="true">✓</span>
+                    <span>{{ message }}</span>
+                </div>
+            {% endfor %}
+            {% for message in app.flashes('error') %}
+                <div class="flash-notification flash-notification-error" role="alert">
+                    <span class="flash-notification-icon" aria-hidden="true">✕</span>
+                    <span>{{ message }}</span>
+                </div>
+            {% endfor %}
+
             <section class="page-panel page-panel-standard">
                 <div class="account-profile-picture">
                     <img
