@@ -234,3 +234,7 @@
         padding: 22px 18px;
     }
 }
+
+.account-page .flash-notification {
+    margin: 16px auto;
+}

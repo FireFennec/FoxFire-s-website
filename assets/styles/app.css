@@ -67,3 +67,14 @@
     font-weight: bold;
     color: #55e88a;
 }
+
+.flash-notification-error {
+    color: #ffb8b8;
+    background: rgba(65, 20, 20, 0.9);
+    border: 1px solid #b83939;
+    box-shadow: 0 0 12px rgba(184, 57, 57, 0.15);
+}
+
+.flash-notification-error .flash-notification-icon {
+    color: #ff6565;
+}
