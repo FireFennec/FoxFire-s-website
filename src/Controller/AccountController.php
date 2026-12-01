@@ -6,20 +6,20 @@ namespace App\Controller;
 
 use App\Entity\User;
 use App\Form\Account\ChangePasswordType;
+use App\Form\Account\ProfilePictureType;
+use App\Service\ProfilePictureService;
+use App\Service\UserProfilePictureManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Asset\Packages;
+use Symfony\Component\Form\FormError;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use App\Form\Account\ProfilePictureType;
-use App\Service\ProfilePictureService;
-use Psr\Log\LoggerInterface;
-use Symfony\Component\Form\FormError;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\Asset\Packages;
 
 /**
  * Handles the authenticated user's account pages.
@@ -47,9 +47,7 @@ class AccountController extends AbstractController
     ): Response {
         $user = $this->getUser();
 
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         $form = $this->createForm(ChangePasswordType::class);
         $form->handleRequest($request);
@@ -98,15 +96,9 @@ class AccountController extends AbstractController
     #[Route('/account/profile-picture', name: 'app_account_profile_picture', methods: ['GET', 'POST'])]
     public function changeProfilePicture(
         Request $request,
-        ProfilePictureService $profilePictureService,
-        EntityManagerInterface $entityManager,
-        LoggerInterface $logger
+        UserProfilePictureManager $profilePictureManager
     ): Response {
-        $user = $this->getUser();
-
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         $form = $this->createForm(ProfilePictureType::class);
         $form->handleRequest($request);
@@ -115,47 +107,8 @@ class AccountController extends AbstractController
             $file = $form->get('profilePicture')->getData();
 
             if ($file instanceof UploadedFile) {
-                $oldFilename = $user->getProfilePicture();
-                $newFilename = null;
-
                 try {
-                    $newFilename = $profilePictureService->upload($file);
-
-                    $user->setProfilePicture($newFilename);
-                    $entityManager->flush();
-                } catch (\Exception $exception) {
-                    $user->setProfilePicture($oldFilename);
-
-                    if ($newFilename !== null) {
-                        try {
-                            $profilePictureService->remove($newFilename);
-                        } catch (\Exception $cleanupException) {
-                            $logger->error(
-                                'Unable to clean up the new profile picture.',
-                                ['exception' => $cleanupException]
-                            );
-                        }
-                    }
-
-                    $logger->error(
-                        'Unable to update the profile picture.',
-                        ['exception' => $exception]
-                    );
-
-                    $form->addError(new FormError(
-                        'Unable to save the profile picture. Please try again.'
-                    ));
-                }
-
-                if ($form->isValid()) {
-                    try {
-                        $profilePictureService->remove($oldFilename);
-                    } catch (\Exception $exception) {
-                        $logger->warning(
-                            'Unable to remove the previous profile picture.',
-                            ['exception' => $exception]
-                        );
-                    }
+                    $profilePictureManager->update($user, $file);
 
                     $this->addFlash(
                         'success',
@@ -163,6 +116,10 @@ class AccountController extends AbstractController
                     );
 
                     return $this->redirectToRoute('app_account');
+                } catch (\Exception $exception) {
+                    $form->addError(new FormError(
+                        'Unable to save the profile picture. Please try again.'
+                    ));
                 }
             }
         }
@@ -186,9 +143,7 @@ class AccountController extends AbstractController
     ): Response {
         $user = $this->getUser();
 
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         $filename = $user->getProfilePicture();
 
@@ -219,15 +174,9 @@ class AccountController extends AbstractController
     #[Route('/account/profile-picture/remove', name: 'app_account_profile_picture_remove', methods: ['POST'])]
     public function removeProfilePicture(
         Request $request,
-        ProfilePictureService $profilePictureService,
-        EntityManagerInterface $entityManager,
-        LoggerInterface $logger
+        UserProfilePictureManager $profilePictureManager
     ): Response {
-        $user = $this->getUser();
-
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         if (!$this->isCsrfTokenValid(
             'profile_picture_remove',
@@ -236,29 +185,27 @@ class AccountController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
-        $filename = $user->getProfilePicture();
-
-        if ($filename === null) {
-            return $this->redirectToRoute('app_account');
-        }
-
-        $user->setProfilePicture(null);
-        $entityManager->flush();
-
-        try {
-            $profilePictureService->remove($filename);
-        } catch (\Exception $exception) {
-            $logger->warning(
-                'Unable to remove the profile picture file.',
-                ['exception' => $exception]
+        if ($profilePictureManager->remove($user)) {
+            $this->addFlash(
+                'success',
+                'Your profile picture has been removed successfully.'
             );
         }
 
-        $this->addFlash(
-            'success',
-            'Your profile picture has been removed successfully.'
-        );
-
         return $this->redirectToRoute('app_account');
+    }
+
+    /**
+     * Returns the authenticated user or denies access.
+     */
+    private function getAuthenticatedUser(): User
+    {
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        return $user;
     }
 }
