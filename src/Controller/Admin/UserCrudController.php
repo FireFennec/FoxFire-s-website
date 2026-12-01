@@ -13,6 +13,8 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\EmailField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IdField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
+use App\Service\ProfilePictureService;
+use Psr\Log\LoggerInterface;
 
 /**
  * @extends AbstractCrudController<User>
@@ -20,7 +22,9 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
 class UserCrudController extends AbstractCrudController
 {
     public function __construct(
-        private readonly SuperAdminProtection $superAdminProtection
+        private readonly SuperAdminProtection $superAdminProtection,
+        private readonly ProfilePictureService $profilePictureService,
+        private readonly LoggerInterface $logger
     ) {
     }
 
@@ -54,12 +58,15 @@ class UserCrudController extends AbstractCrudController
     }
 
     /**
-     * Deletes a user while protecting the last super administrator.
+     * Deletes a user while protecting the last super administrator
+     * and removing the user's profile picture.
      */
     public function deleteEntity(
         EntityManagerInterface $entityManager,
                                $entityInstance
     ): void {
+        $filename = $entityInstance->getProfilePicture();
+
         $connection = $entityManager->getConnection();
         $connection->beginTransaction();
 
@@ -74,6 +81,15 @@ class UserCrudController extends AbstractCrudController
             $connection->rollBack();
 
             throw $exception;
+        }
+
+        try {
+            $this->profilePictureService->remove($filename);
+        } catch (\Exception $exception) {
+            $this->logger->warning(
+                'Unable to remove the deleted user\'s profile picture.',
+                ['exception' => $exception]
+            );
         }
     }
 

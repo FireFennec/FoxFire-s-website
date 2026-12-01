@@ -8,6 +8,46 @@
             <h1>My Account</h1>
 
             <section class="page-panel page-panel-standard">
+                <div class="account-profile-picture">
+                    <img
+                        src="{{ app.user.profilePicture
+                        ? path('app_account_profile_picture_image', {
+                            v: app.user.profilePicture
+                        })
+                        : asset('images/default-profile-picture.svg') }}"
+                        alt="Profile picture"
+                        class="account-avatar"
+                        width="128"
+                        height="128"
+                    >
+
+                    <div class="account-profile-picture-actions">
+                        <a
+                            href="{{ path('app_account_profile_picture') }}"
+                            class="button"
+                        >
+                            Change Picture
+                        </a>
+
+                        {% if app.user.profilePicture %}
+                            <form
+                                method="post"
+                                action="{{ path('app_account_profile_picture_remove') }}"
+                                data-turbo-confirm="Are you sure you want to remove your profile picture?"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="_token"
+                                    value="{{ csrf_token('profile_picture_remove') }}"
+                                >
+
+                                <button type="submit" class="button">
+                                    Remove Picture
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
                 <div class="account-details">
                     <div class="account-field">
                         <strong>Username</strong>

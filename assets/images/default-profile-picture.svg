@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <circle
+        cx="128" cy="128" r="123"
+        fill="#120707"
+        stroke="#963737"
+        stroke-width="4"
+    />
+
+    <g transform="translate(0, 18)">
+        <path
+            d="M49 32 L100 69 L156 69 L207 32 L195 131
+               L174 171 L128 207 L82 171 L61 131Z"
+            fill="#351313"
+            stroke="#bd4141"
+            stroke-width="3"
+            stroke-linejoin="round"
+        />
+
+        <path
+            d="M73 109 L112 125 L88 135Z
+               M183 109 L144 125 L168 135Z"
+            fill="#e75b5b"
+        />
+
+        <path
+            d="M111 164 L145 164 L128 181Z"
+            fill="#b84141"
+        />
+
+        <path
+            d="M128 74 V103
+               M73 149 L101 160
+               M183 149 L155 160"
+            stroke="#963737"
+            stroke-width="2"
+            fill="none"
+        />
+    </g>
+</svg>

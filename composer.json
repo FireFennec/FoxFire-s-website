@@ -6,6 +6,7 @@
     "require": {
         "php": ">=8.2",
         "ext-ctype": "*",
+        "ext-gd": "*",
         "ext-iconv": "*",
         "babdev/pagerfanta-bundle": "^4.6",
         "doctrine/doctrine-bundle": "^3.2",
