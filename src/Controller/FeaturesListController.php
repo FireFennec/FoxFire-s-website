@@ -8,13 +8,12 @@ use App\Entity\WebsiteFeature;
 use App\Form\Features\CreateFeatureForm;
 use App\Repository\WebsiteFeatureRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Pagerfanta\Doctrine\ORM\QueryAdapter;
-use Pagerfanta\Pagerfanta;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use App\Service\PaginationService;
 
 /**
  * Manages website features, including their listing, creation,
@@ -27,22 +26,22 @@ class FeaturesListController extends AbstractController
      * Displays website features grouped by completion status.
      */
     #[Route('/list', name: 'app_FeaturesList_featureListMenu', methods: ['GET'])]
-    public function featuresListMenu(Request $request, WebsiteFeatureRepository $repository): Response
-    {
-        $toDoFeatures = new Pagerfanta(new QueryAdapter($repository->createToDoQueryBuilder()));
-        $completedFeatures = new Pagerfanta(new QueryAdapter($repository->createCompletedQueryBuilder()));
+    public function featuresListMenu(
+        Request $request,
+        WebsiteFeatureRepository $repository,
+        PaginationService $paginationService
+    ): Response {
+        $toDoFeatures = $paginationService->paginate(
+            $repository->createToDoQueryBuilder(),
+            $request->query->getInt('toDoPage', 1),
+            10
+        );
 
-        foreach ([
-            'toDoPage' => $toDoFeatures,
-            'completedPage' => $completedFeatures,
-        ] as $parameter => $pager) {
-            $pager->setMaxPerPage(10);
-
-            $page = max(1, $request->query->getInt($parameter, 1));
-            $page = min($page, max(1, $pager->getNbPages()));
-
-            $pager->setCurrentPage($page);
-        }
+        $completedFeatures = $paginationService->paginate(
+            $repository->createCompletedQueryBuilder(),
+            $request->query->getInt('completedPage', 1),
+            10
+        );
 
         return $this->render('webFeatures/featuresListMenu.html.twig', [
             'completedFeatures' => $completedFeatures,
@@ -54,14 +53,8 @@ class FeaturesListController extends AbstractController
      * Displays detailed information about a specific website feature.
      */
     #[Route('/{id<\d+>}', name: 'app_FeatureList_featureInfoShow', methods: ['GET'])]
-    public function featureInfoShow(int $id, WebsiteFeatureRepository $repository): Response
+    public function featureInfoShow(WebsiteFeature $feature): Response
     {
-        $feature = $repository->findOne($id);
-
-        if (!$feature) {
-            throw $this->createNotFoundException('Feature not found');
-        }
-
         return $this->render('webFeatures/featuresInfoShow.html.twig', [
             'feature' => $feature,
         ]);
@@ -100,17 +93,10 @@ class FeaturesListController extends AbstractController
     #[Route('/editFeature/{id<\d+>}', name: 'app_featureList_editFeature')]
     #[IsGranted('ROLE_SUPER_ADMIN')]
     public function editFeature(
-        int $id,
+        WebsiteFeature $feature,
         Request $request,
-        EntityManagerInterface $entityManager,
-        WebsiteFeatureRepository $repository
+        EntityManagerInterface $entityManager
     ): Response {
-        $feature = $repository->findOne($id);
-
-        if (!$feature) {
-            throw $this->createNotFoundException('Feature not found');
-        }
-
         $form = $this->createForm(CreateFeatureForm::class, $feature, [
             'submit_label' => 'Edit Feature',
         ]);
@@ -118,10 +104,11 @@ class FeaturesListController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            // The existing entity is already managed by Doctrine.
             $entityManager->flush();
 
-            return $this->redirectToRoute('app_FeatureList_featureInfoShow', ['id' => $feature->getId()]);
+            return $this->redirectToRoute('app_FeatureList_featureInfoShow', [
+                'id' => $feature->getId(),
+            ]);
         }
 
         return $this->render('webFeatures/editFeature.html.twig', [
@@ -135,17 +122,10 @@ class FeaturesListController extends AbstractController
     #[Route('/deleteFeature/{id<\d+>}', name: 'app_featureDelete', methods: ['POST'])]
     #[IsGranted('ROLE_SUPER_ADMIN')]
     public function deleteFeature(
-        int $id,
+        WebsiteFeature $feature,
         Request $request,
-        WebsiteFeatureRepository $repository,
         EntityManagerInterface $entityManager
     ): Response {
-        $feature = $repository->findOne($id);
-
-        if (!$feature) {
-            throw $this->createNotFoundException('Feature not found');
-        }
-
         if (!$this->isCsrfTokenValid(
             'delete_feature_' . $feature->getId(),
             $request->request->getString('_token')
