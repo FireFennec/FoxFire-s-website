@@ -62,15 +62,11 @@ final class EncounterController extends AbstractController
         $form = $this->createForm(EncounterCombatantType::class, $combatant);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted()) {
-            $combatant->restoreFullHp();
+        if ($form->isSubmitted() && $form->isValid()) {
+            $entityManager->persist($combatant);
+            $entityManager->flush();
 
-            if ($form->isValid()) {
-                $entityManager->persist($combatant);
-                $entityManager->flush();
-
-                return $this->redirectToRoute('app_dnd_encounter_index');
-            }
+            return $this->redirectToRoute('app_dnd_encounter_index');
         }
 
         return $this->render('dnd/encounter/new.html.twig', [

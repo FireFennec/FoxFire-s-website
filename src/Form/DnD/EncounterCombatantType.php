@@ -51,7 +51,17 @@ class EncounterCombatantType extends AbstractType
             $maxHp = $combatant->getMaxHp();
             $currentHp = $combatant->getCurrentHp();
 
-            if ($maxHp !== null && $maxHp > 0 && $currentHp !== null && $currentHp > $maxHp) {
+            if ($maxHp === null || $maxHp <= 0) {
+                return;
+            }
+
+            if ($combatant->getId() === null) {
+                $combatant->restoreFullHp();
+
+                return;
+            }
+
+            if ($currentHp !== null && $currentHp > $maxHp) {
                 $combatant->setCurrentHp($maxHp);
             }
         }, 1024);
