@@ -13,6 +13,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 
+/**
+ * Represents a registered user with authentication credentials,
+ * assigned security roles and account information.
+ */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: '`user`')]
 #[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
@@ -48,7 +52,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     private ?string $email = null;
 
     /**
-     * @var string The hashed password
+     * The hashed password.
      */
     #[ORM\Column]
     private ?string $password = null;
@@ -86,7 +90,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->username;
     }
 
-    public function setUsername(string $username): static
+    public function setUsername(?string $username): static
     {
         $this->username = $username;
 
@@ -98,7 +102,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->email;
     }
 
-    public function setEmail(string $email): static
+    public function setEmail(?string $email): static
     {
         $this->email = $email;
 
@@ -164,7 +168,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function __serialize(): array
     {
         $data = (array) $this;
-        $data["\0" . self::class . "\0password"] = hash('crc32c', $this->password);
+
+        if ($this->password !== null) {
+            $data["\0" . self::class . "\0password"] = hash(
+                'crc32c',
+                $this->password
+            );
+        }
 
         return $data;
     }
@@ -199,6 +209,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     {
         if (!$this->assignedRoles->contains($assignedRole)) {
             $this->assignedRoles->add($assignedRole);
+            $assignedRole->addUser($this);
         }
 
         return $this;
@@ -206,7 +217,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function removeAssignedRole(Role $assignedRole): static
     {
-        $this->assignedRoles->removeElement($assignedRole);
+        if ($this->assignedRoles->removeElement($assignedRole)) {
+            $assignedRole->removeUser($this);
+        }
 
         return $this;
     }

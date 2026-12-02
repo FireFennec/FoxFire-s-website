@@ -27,6 +27,7 @@ final class UserTest extends TestCase
         self::assertContains('ROLE_COOKING_ADMIN', $user->getRoles());
         self::assertContains('ROLE_USER', $user->getRoles());
         self::assertTrue($user->getAssignedRoles()->contains($role));
+        self::assertTrue($role->getUsers()->contains($user));
     }
 
     public function testAddingSameRoleObjectTwiceDoesNotDuplicateAssignment(): void
@@ -53,10 +54,12 @@ final class UserTest extends TestCase
     {
         $user = new User();
         $role = (new Role())->setName('ROLE_PERSONAL_SKILL_ADMIN');
+
         $user->addAssignedRole($role);
 
         self::assertSame($user, $user->removeAssignedRole($role));
         self::assertFalse($user->getAssignedRoles()->contains($role));
+        self::assertFalse($role->getUsers()->contains($user));
         self::assertSame(['ROLE_USER'], $user->getRoles());
     }
 
@@ -132,5 +135,20 @@ final class UserTest extends TestCase
             $user->getEmail(),
             $restoredUser->getEmail()
         );
+    }
+
+    public function testUserWithoutPasswordCanBeSerialized(): void
+    {
+        $user = (new User())
+            ->setUsername('test_user')
+            ->setEmail('test@example.test');
+
+        $serializedUser = serialize($user);
+        $restoredUser = unserialize($serializedUser);
+
+        self::assertInstanceOf(User::class, $restoredUser);
+        self::assertNull($restoredUser->getPassword());
+        self::assertSame($user->getUsername(), $restoredUser->getUsername());
+        self::assertSame($user->getEmail(), $restoredUser->getEmail());
     }
 }
