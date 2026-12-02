@@ -20,6 +20,30 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 )]
 class ContactInformation
 {
+    private const PLATFORM_HOSTS = [
+        'xLink' => [
+            'x.com',
+            'www.x.com',
+            'twitter.com',
+            'www.twitter.com',
+        ],
+        'barqLink' => [
+            'barq.app',
+            'www.barq.app',
+        ],
+        'steamLink' => [
+            'steamcommunity.com',
+            'www.steamcommunity.com',
+        ],
+        'githubLink' => [
+            'github.com',
+            'www.github.com',
+        ],
+        'spotifyLink' => [
+            'open.spotify.com',
+        ],
+    ];
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -141,7 +165,7 @@ class ContactInformation
         return $this->email;
     }
 
-    public function setEmail(string $email): static
+    public function setEmail(?string $email): static
     {
         $this->email = $email;
 
@@ -313,55 +337,18 @@ class ContactInformation
     public function validatePlatformLinks(
         ExecutionContextInterface $context
     ): void {
-        $platforms = [
-            'xLink' => [
-                'url' => $this->xLink,
-                'hosts' => [
-                    'x.com',
-                    'www.x.com',
-                    'twitter.com',
-                    'www.twitter.com',
-                ],
-            ],
-            'barqLink' => [
-                'url' => $this->barqLink,
-                'hosts' => [
-                    'barq.app',
-                    'www.barq.app',
-                ],
-            ],
-            'steamLink' => [
-                'url' => $this->steamLink,
-                'hosts' => [
-                    'steamcommunity.com',
-                    'www.steamcommunity.com',
-                ],
-            ],
-            'githubLink' => [
-                'url' => $this->githubLink,
-                'hosts' => [
-                    'github.com',
-                    'www.github.com',
-                ],
-            ],
-            'spotifyLink' => [
-                'url' => $this->spotifyLink,
-                'hosts' => [
-                    'open.spotify.com',
-                ],
-            ],
-        ];
+        foreach (self::PLATFORM_HOSTS as $property => $allowedHosts) {
+            $url = $this->{$property};
 
-        foreach ($platforms as $property => $platform) {
-            if ($platform['url'] === null || $platform['url'] === '') {
+            if ($url === null || $url === '') {
                 continue;
             }
 
-            $host = parse_url($platform['url'], PHP_URL_HOST);
+            $host = parse_url($url, PHP_URL_HOST);
 
             if (
                 !is_string($host)
-                || !in_array(strtolower($host), $platform['hosts'], true)
+                || !in_array(strtolower($host), $allowedHosts, true)
             ) {
                 $context
                     ->buildViolation(
