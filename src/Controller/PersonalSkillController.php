@@ -7,14 +7,13 @@ namespace App\Controller;
 use App\Entity\PersonalSkill;
 use App\Form\PersonalSkills\PersonalSkillType;
 use App\Repository\PersonalSkillRepository;
+use App\Service\PaginationService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use Pagerfanta\Doctrine\ORM\QueryAdapter;
-use Pagerfanta\Pagerfanta;
 
 /**
  * Handles listing, creating, and editing personal skills.
@@ -29,19 +28,14 @@ class PersonalSkillController extends AbstractController
     #[Route('', name: 'app_personal_skill_index', methods: ['GET'])]
     public function index(
         Request $request,
-        PersonalSkillRepository $repository
+        PersonalSkillRepository $repository,
+        PaginationService $paginationService
     ): Response {
-        $queryBuilder = $repository->createOrderedQueryBuilder();
-
-        $pager = new Pagerfanta(new QueryAdapter($queryBuilder));
-        $pager->setMaxPerPage(5);
-
-        // Keep the requested page within the available range.
-        $page = $request->query->getInt('page', 1);
-        $page = max(1, $page);
-        $page = min($page, max(1, $pager->getNbPages()));
-
-        $pager->setCurrentPage($page);
+        $pager = $paginationService->paginate(
+            $repository->createOrderedQueryBuilder(),
+            $request->query->getInt('page', 1),
+            5
+        );
 
         return $this->render('personalSkill/listOfMySkills.html.twig', [
             'skills' => $pager,
@@ -83,17 +77,10 @@ class PersonalSkillController extends AbstractController
     #[Route('/{id<\d+>}/edit', name: 'app_personal_skill_edit', methods: ['GET', 'POST'])]
     #[IsGranted('ROLE_PERSONAL_SKILL_ADMIN')]
     public function edit(
-        int $id,
+        PersonalSkill $skill,
         Request $request,
-        EntityManagerInterface $entityManager,
-        PersonalSkillRepository $repository
+        EntityManagerInterface $entityManager
     ): Response {
-        $skill = $repository->find($id);
-
-        if ($skill === null) {
-            throw $this->createNotFoundException('Personal skill not found.');
-        }
-
         $form = $this->createForm(PersonalSkillType::class, $skill, [
             'submit_label' => 'Save Changes',
         ]);
@@ -101,7 +88,6 @@ class PersonalSkillController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            // The existing entity is already managed by Doctrine.
             $entityManager->flush();
 
             return $this->redirectToRoute('app_personal_skill_index');
