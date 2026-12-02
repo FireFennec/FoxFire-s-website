@@ -13,7 +13,8 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Represents a website feature with its status, priority, and optional deadline.
+ * Represents a website feature with its status, priority,
+ * optional deadline and completion date.
  */
 #[ORM\Entity(repositoryClass: WebsiteFeatureRepository::class)]
 class WebsiteFeature
@@ -83,14 +84,15 @@ class WebsiteFeature
         return $this->status;
     }
 
-    public function setStatus(FeaturesStatusEnum $status): static
+    /**
+     * Updates the feature status and manages its completion date.
+     */
+    public function setStatus(?FeaturesStatusEnum $status): static
     {
-        if ($status === FeaturesStatusEnum::COMPLETED_FEATURE) {
-            if ($this->status !== FeaturesStatusEnum::COMPLETED_FEATURE) {
-                $this->completedAt = new DateTimeImmutable();
-            }
-        } else {
+        if ($status !== FeaturesStatusEnum::COMPLETED_FEATURE) {
             $this->completedAt = null;
+        } elseif ($this->status !== FeaturesStatusEnum::COMPLETED_FEATURE) {
+            $this->completedAt = new DateTimeImmutable();
         }
 
         $this->status = $status;

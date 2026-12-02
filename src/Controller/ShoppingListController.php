@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/shopping-list')]
 final class ShoppingListController extends AbstractController
@@ -44,22 +45,14 @@ final class ShoppingListController extends AbstractController
     public function state(
         ShoppingListItemRepository $repository
     ): JsonResponse {
-        $user = $this->getUser();
-
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         $items = [];
 
         foreach ($repository->findByUser($user) as $item) {
             $items[] = [
-                'id' => $item->getId(),
-                'name' => $item->getName(),
-                'isPurchased' => $item->isPurchased(),
-                'html' => $this->renderView('shoppingList/_item.html.twig', [
-                    'item' => $item,
-                ]),
+                ...$this->getItemData($item),
+                'html' => $this->renderItemHtml($item),
             ];
         }
 
@@ -82,11 +75,7 @@ final class ShoppingListController extends AbstractController
         EntityManagerInterface $entityManager,
         ValidatorInterface $validator
     ): JsonResponse {
-        $user = $this->getUser();
-
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         if (!$this->isCsrfTokenValid(
             'shopping_list_add',
@@ -116,14 +105,8 @@ final class ShoppingListController extends AbstractController
 
         return $this->json([
             'success' => true,
-            'item' => [
-                'id' => $item->getId(),
-                'name' => $item->getName(),
-                'isPurchased' => $item->isPurchased(),
-            ],
-            'html' => $this->renderView('shoppingList/_item.html.twig', [
-                'item' => $item,
-            ]),
+            'item' => $this->getItemData($item),
+            'html' => $this->renderItemHtml($item),
         ], Response::HTTP_CREATED);
     }
 
@@ -152,7 +135,7 @@ final class ShoppingListController extends AbstractController
             );
         }
 
-        $item->setIsPurchased(!$item->isPurchased());
+        $item->togglePurchased();
 
         $entityManager->flush();
 
@@ -208,11 +191,7 @@ final class ShoppingListController extends AbstractController
         Request $request,
         ShoppingListItemRepository $repository
     ): JsonResponse {
-        $user = $this->getUser();
-
-        if (!$user instanceof User) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->getAuthenticatedUser();
 
         if (!$this->isCsrfTokenValid(
             'shopping_list_clear_all',
@@ -237,13 +216,46 @@ final class ShoppingListController extends AbstractController
      */
     private function denyUnlessOwner(ShoppingListItem $item): void
     {
-        $user = $this->getUser();
+        $user = $this->getAuthenticatedUser();
 
-        if (
-            !$user instanceof User
-            || $item->getUser()?->getId() !== $user->getId()
-        ) {
+        if ($item->getUser()?->getId() !== $user->getId()) {
             throw $this->createAccessDeniedException();
         }
+    }
+
+    /**
+     * Returns the authenticated user or denies access.
+     */
+    private function getAuthenticatedUser(): User
+    {
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        return $user;
+    }
+
+    /**
+     * Returns the basic data of a shopping list item.
+     */
+    private function getItemData(ShoppingListItem $item): array
+    {
+        return [
+            'id' => $item->getId(),
+            'name' => $item->getName(),
+            'isPurchased' => $item->isPurchased(),
+        ];
+    }
+
+    /**
+     * Renders the HTML representation of a shopping list item.
+     */
+    private function renderItemHtml(ShoppingListItem $item): string
+    {
+        return $this->renderView('shoppingList/_item.html.twig', [
+            'item' => $item,
+        ]);
     }
 }

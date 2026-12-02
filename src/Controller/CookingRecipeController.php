@@ -8,13 +8,12 @@ use App\Entity\CookingRecipe;
 use App\Form\CookingRecipes\CookingRecipeType;
 use App\Repository\CookingRecipeRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Pagerfanta\Doctrine\ORM\QueryAdapter;
-use Pagerfanta\Pagerfanta;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use App\Service\PaginationService;
 
 /**
  * Handles the listing, viewing, creation, and editing of cooking recipes.
@@ -28,19 +27,14 @@ class CookingRecipeController extends AbstractController
     #[Route('/', name: 'app_cooking_recipe', methods: ['GET'])]
     public function listOfRecipes(
         Request $request,
-        CookingRecipeRepository $repository
+        CookingRecipeRepository $repository,
+        PaginationService $paginationService
     ): Response {
-        $queryBuilder = $repository->createOrderedQueryBuilder();
-
-        $pager = new Pagerfanta(new QueryAdapter($queryBuilder));
-        $pager->setMaxPerPage(10);
-
-        // Keep the requested page within the available range.
-        $page = $request->query->getInt('page', 1);
-        $page = max(1, $page);
-        $page = min($page, max(1, $pager->getNbPages()));
-
-        $pager->setCurrentPage($page);
+        $pager = $paginationService->paginate(
+            $repository->createOrderedQueryBuilder(),
+            $request->query->getInt('page', 1),
+            10
+        );
 
         return $this->render('cookingRecipe/listOfRecipes.html.twig', [
             'recipes' => $pager,
@@ -82,17 +76,10 @@ class CookingRecipeController extends AbstractController
     #[Route('/{id<\d+>}/edit', name: 'app_cookingRecipe_editCookingRecipe', methods: ['GET', 'POST'])]
     #[IsGranted('ROLE_COOKING_ADMIN')]
     public function editCookingRecipe(
-        int $id,
+        CookingRecipe $cookingRecipe,
         Request $request,
-        EntityManagerInterface $entityManager,
-        CookingRecipeRepository $repository
+        EntityManagerInterface $entityManager
     ): Response {
-        $cookingRecipe = $repository->find($id);
-
-        if ($cookingRecipe === null) {
-            throw $this->createNotFoundException('Cooking recipe not found.');
-        }
-
         $form = $this->createForm(CookingRecipeType::class, $cookingRecipe, [
             'submit_label' => 'Save Changes',
         ]);
@@ -100,7 +87,6 @@ class CookingRecipeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            // The existing entity is already managed by Doctrine.
             $entityManager->flush();
 
             return $this->redirectToRoute(
@@ -118,16 +104,8 @@ class CookingRecipeController extends AbstractController
      * Displays the details of a cooking recipe.
      */
     #[Route('/{id<\d+>}', name: 'app_cooking_recipe_showRecipeInfo', methods: ['GET'])]
-    public function showRecipeInfo(
-        int $id,
-        CookingRecipeRepository $repository
-    ): Response {
-        $cookingRecipe = $repository->find($id);
-
-        if ($cookingRecipe === null) {
-            throw $this->createNotFoundException('Cooking recipe not found.');
-        }
-
+    public function showRecipeInfo(CookingRecipe $cookingRecipe): Response
+    {
         return $this->render('cookingRecipe/showRecipeInfo.html.twig', [
             'cookingRecipe' => $cookingRecipe,
         ]);

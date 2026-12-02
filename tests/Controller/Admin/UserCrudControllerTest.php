@@ -7,15 +7,15 @@ namespace App\Tests\Controller\Admin;
 use App\Controller\Admin\UserCrudController;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Service\ProfilePictureService;
 use App\Service\SuperAdminProtection;
+use App\Service\UserProfilePictureManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use App\Service\ProfilePictureService;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 final class UserCrudControllerTest extends WebTestCase
 {
@@ -237,8 +237,7 @@ final class UserCrudControllerTest extends WebTestCase
 
         $controller = new UserCrudController(
             $container->get(SuperAdminProtection::class),
-            $container->get(ProfilePictureService::class),
-            $container->get(LoggerInterface::class)
+            $container->get(UserProfilePictureManager::class)
         );
 
         $controller->deleteEntity($entityManager, $user);
@@ -274,8 +273,7 @@ final class UserCrudControllerTest extends WebTestCase
 
         $controller = new UserCrudController(
             $container->get(SuperAdminProtection::class),
-            $container->get(ProfilePictureService::class),
-            $container->get(LoggerInterface::class)
+            $container->get(UserProfilePictureManager::class)
         );
 
         $this->expectException(
@@ -319,8 +317,7 @@ final class UserCrudControllerTest extends WebTestCase
 
         $controller = new UserCrudController(
             $container->get(SuperAdminProtection::class),
-            $container->get(ProfilePictureService::class),
-            $container->get(LoggerInterface::class)
+            $container->get(UserProfilePictureManager::class)
         );
 
         $controller->deleteEntity($entityManager, $users[1]);
@@ -392,8 +389,7 @@ final class UserCrudControllerTest extends WebTestCase
 
             $controller = new UserCrudController(
                 $container->get(SuperAdminProtection::class),
-                $profilePictureService,
-                $container->get(LoggerInterface::class)
+                $container->get(UserProfilePictureManager::class)
             );
 
             // Delete the user.

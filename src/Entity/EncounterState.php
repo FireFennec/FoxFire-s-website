@@ -7,6 +7,9 @@ namespace App\Entity;
 use App\Repository\EncounterStateRepository;
 use Doctrine\ORM\Mapping as ORM;
 
+/**
+ * Represents the current initiative and round state of an encounter.
+ */
 #[ORM\Entity(repositoryClass: EncounterStateRepository::class)]
 class EncounterState
 {
@@ -44,10 +47,36 @@ class EncounterState
         return $this->roundNumber;
     }
 
+    /**
+     * Sets the current round number.
+     */
     public function setRoundNumber(int $roundNumber): static
     {
+        if ($roundNumber < 1) {
+            throw new \InvalidArgumentException(
+                'Round number must be at least 1.'
+            );
+        }
+
         $this->roundNumber = $roundNumber;
 
         return $this;
+    }
+
+    /**
+     * Advances the encounter to the next round.
+     */
+    public function advanceRound(): void
+    {
+        ++$this->roundNumber;
+    }
+
+    /**
+     * Resets the encounter to its initial state.
+     */
+    public function reset(): void
+    {
+        $this->activeCombatant = null;
+        $this->roundNumber = 1;
     }
 }

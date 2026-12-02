@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use App\Entity\EncounterState;
 
 /**
  * Handles the D&D encounter tracker page.
@@ -34,15 +35,11 @@ final class EncounterController extends AbstractController
             return $this->render('dnd/encounter/access_denied.html.twig');
         }
 
-        $allies = $combatantRepository->findBy(
-            ['side' => EncounterSideEnum::ALLY],
-            ['initiative' => 'DESC']
-        );
+        $allies = $combatantRepository
+            ->findBySideOrderedByInitiative(EncounterSideEnum::ALLY);
 
-        $enemies = $combatantRepository->findBy(
-            ['side' => EncounterSideEnum::ENEMY],
-            ['initiative' => 'DESC']
-        );
+        $enemies = $combatantRepository
+            ->findBySideOrderedByInitiative(EncounterSideEnum::ENEMY);
 
         return $this->render('dnd/encounter/index.html.twig', [
             'allies' => $allies,
@@ -65,20 +62,11 @@ final class EncounterController extends AbstractController
         $form = $this->createForm(EncounterCombatantType::class, $combatant);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted()) {
-            // New combatants always start with full HP.
-            $maxHp = $combatant->getMaxHp();
+        if ($form->isSubmitted() && $form->isValid()) {
+            $entityManager->persist($combatant);
+            $entityManager->flush();
 
-            if ($maxHp !== null && $maxHp > 0) {
-                $combatant->setCurrentHp($maxHp);
-            }
-
-            if ($form->isValid()) {
-                $entityManager->persist($combatant);
-                $entityManager->flush();
-
-                return $this->redirectToRoute('app_dnd_encounter_index');
-            }
+            return $this->redirectToRoute('app_dnd_encounter_index');
         }
 
         return $this->render('dnd/encounter/new.html.twig', [
@@ -89,12 +77,7 @@ final class EncounterController extends AbstractController
     /**
      * Edits an existing encounter combatant.
      */
-    #[Route(
-        '/{id}/edit',
-        name: 'app_dnd_encounter_edit',
-        methods: ['GET', 'POST'],
-        requirements: ['id' => '\d+']
-    )]
+    #[Route('/{id<\d+>}/edit', name: 'app_dnd_encounter_edit', methods: ['GET', 'POST'])]
     #[IsGranted('ROLE_DND_DM')]
     public function edit(
         EncounterCombatant $combatant,
@@ -119,20 +102,13 @@ final class EncounterController extends AbstractController
     /**
      * Returns the current combatant and initiative state for live synchronization.
      */
-    #[Route(
-        '/hp-status',
-        name: 'app_dnd_encounter_hp_status',
-        methods: ['GET']
-    )]
+    #[Route('/hp-status', name: 'app_dnd_encounter_hp_status', methods: ['GET'])]
     #[IsGranted('ROLE_DND_PLAYER')]
     public function hpStatus(
         EncounterCombatantRepository $combatantRepository,
         EncounterInitiativeService $initiativeService
     ): JsonResponse {
-        $combatants = $combatantRepository->findBy(
-            [],
-            ['initiative' => 'DESC', 'id' => 'ASC']
-        );
+        $combatants = $combatantRepository->findAllOrderedByInitiative();
 
         $state = $initiativeService->getState();
 
@@ -160,24 +136,16 @@ final class EncounterController extends AbstractController
     /**
      * Returns rendered combatant lists for automatic synchronization.
      */
-    #[Route(
-        '/combatants-html',
-        name: 'app_dnd_encounter_combatants_html',
-        methods: ['GET']
-    )]
+    #[Route('/combatants-html', name: 'app_dnd_encounter_combatants_html', methods: ['GET'])]
     #[IsGranted('ROLE_DND_PLAYER')]
     public function combatantsHtml(
         EncounterCombatantRepository $combatantRepository
     ): JsonResponse {
-        $allies = $combatantRepository->findBy(
-            ['side' => EncounterSideEnum::ALLY],
-            ['initiative' => 'DESC']
-        );
+        $allies = $combatantRepository
+            ->findBySideOrderedByInitiative(EncounterSideEnum::ALLY);
 
-        $enemies = $combatantRepository->findBy(
-            ['side' => EncounterSideEnum::ENEMY],
-            ['initiative' => 'DESC']
-        );
+        $enemies = $combatantRepository
+            ->findBySideOrderedByInitiative(EncounterSideEnum::ENEMY);
 
         return $this->json([
             'allies' => $this->renderView(
@@ -202,12 +170,7 @@ final class EncounterController extends AbstractController
     /**
      * Applies damage or healing to a combatant.
      */
-    #[Route(
-        '/{id}/hp',
-        name: 'app_dnd_encounter_hp',
-        methods: ['POST'],
-        requirements: ['id' => '\d+']
-    )]
+    #[Route('/{id<\d+>}/hp', name: 'app_dnd_encounter_hp', methods: ['POST'])]
     #[IsGranted('ROLE_DND_PLAYER')]
     public function updateHp(
         EncounterCombatant $combatant,
@@ -257,16 +220,11 @@ final class EncounterController extends AbstractController
             );
         }
 
-        $currentHp = $combatant->getCurrentHp();
-        $maxHp = $combatant->getMaxHp();
-
         if ($action === 'damage') {
-            $newHp = max(0, $currentHp - $amount);
+            $combatant->takeDamage($amount);
         } else {
-            $newHp = min($maxHp, $currentHp + $amount);
+            $combatant->heal($amount);
         }
-
-        $combatant->setCurrentHp($newHp);
         $entityManager->flush();
 
         return $this->json([
@@ -279,12 +237,7 @@ final class EncounterController extends AbstractController
     /**
      * Deletes an existing encounter combatant.
      */
-    #[Route(
-        '/{id}/delete',
-        name: 'app_dnd_encounter_delete',
-        methods: ['POST'],
-        requirements: ['id' => '\d+']
-    )]
+    #[Route('/{id<\d+>}/delete', name: 'app_dnd_encounter_delete', methods: ['POST'])]
     #[IsGranted('ROLE_DND_DM')]
     public function delete(
         EncounterCombatant $combatant,
@@ -307,11 +260,7 @@ final class EncounterController extends AbstractController
     /**
      * Advances the encounter to the next combatant.
      */
-    #[Route(
-        '/next-turn',
-        name: 'app_dnd_encounter_next_turn',
-        methods: ['POST']
-    )]
+    #[Route('/next-turn', name: 'app_dnd_encounter_next_turn', methods: ['POST'])]
     #[IsGranted('ROLE_DND_DM')]
     public function nextTurn(
         Request $request,
@@ -327,23 +276,15 @@ final class EncounterController extends AbstractController
             );
         }
 
-        $state = $initiativeService->nextTurn();
-
-        return $this->json([
-            'success' => true,
-            'activeCombatantId' => $state->getActiveCombatant()?->getId(),
-            'roundNumber' => $state->getRoundNumber(),
-        ]);
+        return $this->createInitiativeResponse(
+            $initiativeService->nextTurn()
+        );
     }
 
     /**
      * Resets the encounter to its initial round and turn state.
      */
-    #[Route(
-        '/reset',
-        name: 'app_dnd_encounter_reset',
-        methods: ['POST']
-    )]
+    #[Route('/reset', name: 'app_dnd_encounter_reset', methods: ['POST'])]
     #[IsGranted('ROLE_DND_DM')]
     public function reset(
         Request $request,
@@ -359,8 +300,17 @@ final class EncounterController extends AbstractController
             );
         }
 
-        $state = $initiativeService->reset();
+        return $this->createInitiativeResponse(
+            $initiativeService->reset()
+        );
+    }
 
+    /**
+     * Creates a JSON response containing the current initiative state.
+     */
+    private function createInitiativeResponse(
+        EncounterState $state
+    ): JsonResponse {
         return $this->json([
             'success' => true,
             'activeCombatantId' => $state->getActiveCombatant()?->getId(),

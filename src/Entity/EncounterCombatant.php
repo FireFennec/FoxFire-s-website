@@ -9,6 +9,9 @@ use App\Repository\EncounterCombatantRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 
+/**
+ * Represents a combatant participating in a D&D encounter.
+ */
 #[ORM\Entity(repositoryClass: EncounterCombatantRepository::class)]
 class EncounterCombatant
 {
@@ -27,10 +30,12 @@ class EncounterCombatant
     private ?EncounterSideEnum $side = null;
 
     #[ORM\Column]
+    #[Assert\NotNull]
     #[Assert\Positive]
     private ?int $maxHp = null;
 
     #[ORM\Column]
+    #[Assert\NotNull]
     #[Assert\PositiveOrZero]
     #[Assert\LessThanOrEqual(propertyPath: 'maxHp')]
     private ?int $currentHp = null;
@@ -49,7 +54,7 @@ class EncounterCombatant
         return $this->name;
     }
 
-    public function setName(string $name): static
+    public function setName(?string $name): static
     {
         $this->name = $name;
 
@@ -61,7 +66,7 @@ class EncounterCombatant
         return $this->side;
     }
 
-    public function setSide(EncounterSideEnum $side): static
+    public function setSide(?EncounterSideEnum $side): static
     {
         $this->side = $side;
 
@@ -73,7 +78,7 @@ class EncounterCombatant
         return $this->maxHp;
     }
 
-    public function setMaxHp(int $maxHp): static
+    public function setMaxHp(?int $maxHp): static
     {
         $this->maxHp = $maxHp;
 
@@ -97,10 +102,69 @@ class EncounterCombatant
         return $this->initiative;
     }
 
-    public function setInitiative(int $initiative): static
+    public function setInitiative(?int $initiative): static
     {
         $this->initiative = $initiative;
 
         return $this;
+    }
+
+    /**
+     * Reduces current HP without going below zero.
+     */
+    public function takeDamage(int $amount): void
+    {
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException('Damage must be positive.');
+        }
+
+        $this->ensureHpInitialized();
+
+        $this->setCurrentHp(
+            max(0, $this->getCurrentHp() - $amount)
+        );
+    }
+
+    /**
+     * Restores HP without exceeding maximum HP.
+     */
+    public function heal(int $amount): void
+    {
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException('Healing must be positive.');
+        }
+
+        $this->ensureHpInitialized();
+
+        $this->setCurrentHp(
+            $this->getCurrentHp() + min(
+                $amount,
+                $this->getMaxHp() - $this->getCurrentHp()
+            )
+        );
+    }
+
+    /**
+     * Restores the combatant to full HP.
+     */
+    public function restoreFullHp(): void
+    {
+        $maxHp = $this->getMaxHp();
+
+        if ($maxHp !== null && $maxHp > 0) {
+            $this->setCurrentHp($maxHp);
+        }
+    }
+
+    /**
+     * Ensures that combatant HP has been initialized.
+     */
+    private function ensureHpInitialized(): void
+    {
+        if ($this->maxHp === null || $this->currentHp === null) {
+            throw new \LogicException(
+                'Combatant HP has not been initialized.'
+            );
+        }
     }
 }

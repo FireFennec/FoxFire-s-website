@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Repository;
 
 use App\Entity\EncounterCombatant;
+use App\Model\EncounterSideEnum;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -16,28 +19,30 @@ class EncounterCombatantRepository extends ServiceEntityRepository
         parent::__construct($registry, EncounterCombatant::class);
     }
 
-//    /**
-//     * @return EncounterCombatant[] Returns an array of EncounterCombatant objects
-//     */
-//    public function findByExampleField($value): array
-//    {
-//        return $this->createQueryBuilder('e')
-//            ->andWhere('e.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->orderBy('e.id', 'ASC')
-//            ->setMaxResults(10)
-//            ->getQuery()
-//            ->getResult()
-//        ;
-//    }
+    /**
+     * Returns combatants of the specified side ordered by initiative.
+     *
+     * @return EncounterCombatant[]
+     */
+    public function findBySideOrderedByInitiative(
+        EncounterSideEnum $side
+    ): array {
+        return $this->findBy(
+            ['side' => $side],
+            ['initiative' => 'DESC']
+        );
+    }
 
-//    public function findOneBySomeField($value): ?EncounterCombatant
-//    {
-//        return $this->createQueryBuilder('e')
-//            ->andWhere('e.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->getQuery()
-//            ->getOneOrNullResult()
-//        ;
-//    }
+    /**
+     * Returns all combatants ordered by initiative and ID.
+     *
+     * @return EncounterCombatant[]
+     */
+    public function findAllOrderedByInitiative(): array
+    {
+        return $this->findBy(
+            [],
+            ['initiative' => 'DESC', 'id' => 'ASC']
+        );
+    }
 }

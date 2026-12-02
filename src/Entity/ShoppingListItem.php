@@ -8,6 +8,9 @@ use App\Repository\ShoppingListItemRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 
+/**
+ * Represents an item in a user's personal shopping list.
+ */
 #[ORM\Entity(repositoryClass: ShoppingListItemRepository::class)]
 class ShoppingListItem
 {
@@ -66,6 +69,14 @@ class ShoppingListItem
         $this->isPurchased = $isPurchased;
 
         return $this;
+    }
+
+    /**
+     * Toggles the purchased status of the item.
+     */
+    public function togglePurchased(): void
+    {
+        $this->isPurchased = !$this->isPurchased;
     }
 
     public function getCreatedAt(): \DateTimeImmutable
