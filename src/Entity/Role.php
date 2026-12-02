@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Entity;
 
 use App\Repository\RoleRepository;
@@ -7,6 +9,9 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
+/**
+ * Represents a security role that can be assigned to users.
+ */
 #[ORM\Entity(repositoryClass: RoleRepository::class)]
 class Role
 {
@@ -41,6 +46,12 @@ class Role
 
     public function setName(string $name): static
     {
+        if (trim($name) === '') {
+            throw new \InvalidArgumentException(
+                'Role name cannot be empty.'
+            );
+        }
+
         $this->name = $name;
 
         return $this;
