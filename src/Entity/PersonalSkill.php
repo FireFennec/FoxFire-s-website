@@ -49,9 +49,11 @@ class PersonalSkill
         return $this->skillName;
     }
 
-    public function setSkillName(string $skillName): static
+    public function setSkillName(?string $skillName): static
     {
-        $this->skillName = trim($skillName);
+        $this->skillName = $skillName !== null
+            ? trim($skillName)
+            : null;
 
         return $this;
     }
@@ -75,9 +77,11 @@ class PersonalSkill
         return $this->skillDescription;
     }
 
-    public function setSkillDescription(string $skillDescription): static
+    public function setSkillDescription(?string $skillDescription): static
     {
-        $this->skillDescription = trim($skillDescription);
+        $this->skillDescription = $skillDescription !== null
+            ? trim($skillDescription)
+            : null;
 
         return $this;
     }
@@ -87,7 +91,7 @@ class PersonalSkill
         return $this->levelOfSkill;
     }
 
-    public function setLevelOfSkill(PersonalSkillLevelEnum $levelOfSkill): static
+    public function setLevelOfSkill(?PersonalSkillLevelEnum $levelOfSkill): static
     {
         $this->levelOfSkill = $levelOfSkill;
 
