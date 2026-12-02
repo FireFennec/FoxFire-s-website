@@ -103,4 +103,47 @@ class EncounterCombatant
 
         return $this;
     }
+
+    /**
+     * Reduces current HP without going below zero.
+     */
+    public function takeDamage(int $amount): void
+    {
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException('Damage must be positive.');
+        }
+
+        $this->setCurrentHp(
+            max(0, $this->getCurrentHp() - $amount)
+        );
+    }
+
+    /**
+     * Restores HP without exceeding maximum HP.
+     */
+    public function heal(int $amount): void
+    {
+        if ($amount <= 0) {
+            throw new \InvalidArgumentException('Healing must be positive.');
+        }
+
+        $this->setCurrentHp(
+            $this->getCurrentHp() + min(
+                $amount,
+                $this->getMaxHp() - $this->getCurrentHp()
+            )
+        );
+    }
+
+    /**
+     * Restores the combatant to full HP.
+     */
+    public function restoreFullHp(): void
+    {
+        $maxHp = $this->getMaxHp();
+
+        if ($maxHp !== null && $maxHp > 0) {
+            $this->setCurrentHp($maxHp);
+        }
+    }
 }

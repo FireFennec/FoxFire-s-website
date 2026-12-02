@@ -38,10 +38,7 @@ final class EncounterInitiativeService
      */
     public function getInitiativeOrder(): array
     {
-        return $this->combatantRepository->findBy(
-            [],
-            ['initiative' => 'DESC', 'id' => 'ASC']
-        );
+        return $this->combatantRepository->findAllOrderedByInitiative();
     }
 
     /**
