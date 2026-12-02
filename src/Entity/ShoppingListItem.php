@@ -68,6 +68,14 @@ class ShoppingListItem
         return $this;
     }
 
+    /**
+     * Toggles the purchased status of the item.
+     */
+    public function togglePurchased(): void
+    {
+        $this->isPurchased = !$this->isPurchased;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
