@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controller\Admin;
 
 use App\Entity\User;
 use App\Service\SuperAdminProtection;
+use App\Service\UserProfilePictureManager;
 use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
@@ -13,8 +16,6 @@ use EasyCorp\Bundle\EasyAdminBundle\Field\BooleanField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\EmailField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\IdField;
 use EasyCorp\Bundle\EasyAdminBundle\Field\TextField;
-use App\Service\ProfilePictureService;
-use Psr\Log\LoggerInterface;
 
 /**
  * @extends AbstractCrudController<User>
@@ -23,8 +24,7 @@ class UserCrudController extends AbstractCrudController
 {
     public function __construct(
         private readonly SuperAdminProtection $superAdminProtection,
-        private readonly ProfilePictureService $profilePictureService,
-        private readonly LoggerInterface $logger
+        private readonly UserProfilePictureManager $profilePictureManager
     ) {
     }
 
@@ -67,30 +67,18 @@ class UserCrudController extends AbstractCrudController
     ): void {
         $filename = $entityInstance->getProfilePicture();
 
-        $connection = $entityManager->getConnection();
-        $connection->beginTransaction();
+        $entityManager->getConnection()->transactional(
+            function () use ($entityManager, $entityInstance): void {
+                $this->superAdminProtection->lockSuperAdminRole();
 
-        try {
-            $this->superAdminProtection->lockSuperAdminRole();
-            $this->superAdminProtection->assertCanRemoveSuperAdmin($entityInstance);
+                $this->superAdminProtection
+                    ->assertCanRemoveSuperAdmin($entityInstance);
 
-            parent::deleteEntity($entityManager, $entityInstance);
+                parent::deleteEntity($entityManager, $entityInstance);
+            }
+        );
 
-            $connection->commit();
-        } catch (\Throwable $exception) {
-            $connection->rollBack();
-
-            throw $exception;
-        }
-
-        try {
-            $this->profilePictureService->remove($filename);
-        } catch (\Exception $exception) {
-            $this->logger->warning(
-                'Unable to remove the deleted user\'s profile picture.',
-                ['exception' => $exception]
-            );
-        }
+        $this->profilePictureManager->removeFileSafely($filename);
     }
 
     /**
@@ -106,24 +94,21 @@ class UserCrudController extends AbstractCrudController
             true
         );
 
-        $connection = $entityManager->getConnection();
-        $connection->beginTransaction();
+        $entityManager->getConnection()->transactional(
+            function () use (
+                $entityManager,
+                $entityInstance,
+                $isSuperAdmin
+            ): void {
+                if (!$isSuperAdmin) {
+                    $this->superAdminProtection->lockSuperAdminRole();
 
-        try {
-            if (!$isSuperAdmin) {
-                $this->superAdminProtection->lockSuperAdminRole();
+                    $this->superAdminProtection
+                        ->assertCanRemoveSuperAdmin($entityInstance);
+                }
 
-                $this->superAdminProtection
-                    ->assertCanRemoveSuperAdmin($entityInstance);
+                parent::updateEntity($entityManager, $entityInstance);
             }
-
-            parent::updateEntity($entityManager, $entityInstance);
-
-            $connection->commit();
-        } catch (\Throwable $exception) {
-            $connection->rollBack();
-
-            throw $exception;
-        }
+        );
     }
 }

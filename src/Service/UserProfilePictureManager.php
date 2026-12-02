@@ -85,7 +85,7 @@ class UserProfilePictureManager
      * Removes an obsolete profile picture without
      * interrupting a successful account update.
      */
-    private function removeFileSafely(?string $filename): void
+    public function removeFileSafely(?string $filename): void
     {
         try {
             $this->profilePictureService->remove($filename);
