@@ -50,8 +50,7 @@ final class EncounterInitiativeService
         $combatants = $this->getInitiativeOrder();
 
         if ($combatants === []) {
-            $state->setActiveCombatant(null);
-            $state->setRoundNumber(1);
+            $state->reset();
 
             $this->entityManager->flush();
 
@@ -78,9 +77,7 @@ final class EncounterInitiativeService
             if ($nextIndex >= count($combatants)) {
                 $nextIndex = 0;
 
-                $state->setRoundNumber(
-                    $state->getRoundNumber() + 1
-                );
+                $state->advanceRound();
             }
 
             $state->setActiveCombatant($combatants[$nextIndex]);
@@ -105,8 +102,7 @@ final class EncounterInitiativeService
     {
         $state = $this->getState();
 
-        $state->setActiveCombatant(null);
-        $state->setRoundNumber(1);
+        $state->reset();
 
         $this->entityManager->flush();
 
