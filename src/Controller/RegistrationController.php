@@ -8,30 +8,33 @@ use App\Entity\User;
 use App\Form\Registration\RegistrationFormType;
 use App\Repository\UserRepository;
 use App\Security\EmailVerifier;
-use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mime\Address;
-use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
+use App\Service\UserRegistrationService;
 
+/**
+ * Handles user registration and email verification.
+ */
 class RegistrationController extends AbstractController
 {
     public function __construct(
-        private EmailVerifier $emailVerifier
+        private readonly EmailVerifier $emailVerifier
     ) {
     }
 
+    /**
+     * Displays and processes the user registration form.
+     */
     #[Route('/register', name: 'app_register')]
     public function register(
         Request $request,
-        UserPasswordHasherInterface $userPasswordHasher,
-        EntityManagerInterface $entityManager
+        UserRegistrationService $registrationService
     ): Response {
         $user = new User();
+
         $form = $this->createForm(RegistrationFormType::class, $user);
         $form->handleRequest($request);
 
@@ -39,25 +42,7 @@ class RegistrationController extends AbstractController
             /** @var string $plainPassword */
             $plainPassword = $form->get('plainPassword')->getData();
 
-            $user->setPassword(
-                $userPasswordHasher->hashPassword($user, $plainPassword)
-            );
-
-            $user->setTermsAcceptedAt(new \DateTimeImmutable());
-            $user->setTermsAcceptedVersion('1.0');
-
-            $entityManager->persist($user);
-            $entityManager->flush();
-
-            $this->emailVerifier->sendEmailConfirmation(
-                'app_verify_email',
-                $user,
-                (new TemplatedEmail())
-                    ->from(new Address('noreply@foxfireworld.com', "FoxFire's Website"))
-                    ->to((string) $user->getEmail())
-                    ->subject('Verify Your Email Address – FoxFire\'s Website')
-                    ->htmlTemplate('registration/confirmation_email.html.twig')
-            );
+            $registrationService->register($user, $plainPassword);
 
             $this->addFlash(
                 'success',
@@ -72,6 +57,9 @@ class RegistrationController extends AbstractController
         ]);
     }
 
+    /**
+     * Validates the email verification link and activates the user account.
+     */
     #[Route('/verify/email', name: 'app_verify_email')]
     public function verifyUserEmail(
         Request $request,
