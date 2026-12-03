@@ -75,9 +75,20 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $profilePicture = null;
 
+    /**
+     * @var Collection<int, DndCharacter>
+     */
+    #[ORM\OneToMany(
+        targetEntity: DndCharacter::class,
+        mappedBy: 'owner',
+        orphanRemoval: true
+    )]
+    private Collection $dndCharacters;
+
     public function __construct()
     {
         $this->assignedRoles = new ArrayCollection();
+        $this->dndCharacters = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -256,6 +267,35 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setProfilePicture(?string $profilePicture): static
     {
         $this->profilePicture = $profilePicture;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, DndCharacter>
+     */
+    public function getDndCharacters(): Collection
+    {
+        return $this->dndCharacters;
+    }
+
+    public function addDndCharacter(DndCharacter $dndCharacter): static
+    {
+        if (!$this->dndCharacters->contains($dndCharacter)) {
+            $this->dndCharacters->add($dndCharacter);
+            $dndCharacter->setOwner($this);
+        }
+
+        return $this;
+    }
+
+    public function removeDndCharacter(DndCharacter $dndCharacter): static
+    {
+        if ($this->dndCharacters->removeElement($dndCharacter)) {
+            if ($dndCharacter->getOwner() === $this) {
+                $dndCharacter->setOwner(null);
+            }
+        }
 
         return $this;
     }
