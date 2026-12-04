@@ -44,9 +44,28 @@
                 Personal skills
             </a>
 
-            <a href="{{ path('app_dnd_encounter_index') }}">
-                D&D Combat Tracker
-            </a>
+            <details class="nav-dropdown">
+
+                <summary class="nav-dropdown-toggle">
+                    Dungeons &amp; Dragons
+                    <span class="nav-dropdown-arrow" aria-hidden="true"></span>
+                </summary>
+
+                <div class="nav-dropdown-menu">
+
+                    <a href="{{ path('app_dnd_encounter_index') }}">
+                        Encounter
+                    </a>
+
+                    {% if is_granted('ROLE_DND_PLAYER') %}
+                        <a href="{{ path('app_dnd_character_index') }}">
+                            Characters
+                        </a>
+                    {% endif %}
+
+                </div>
+
+            </details>
 
             <a href="{{ path('app_shopping_list_index') }}">
                 Shopping List

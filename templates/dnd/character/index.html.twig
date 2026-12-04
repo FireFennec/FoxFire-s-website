@@ -1,0 +1,114 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}FoxFire: D&D Character Profiles{% endblock %}
+
+{% block body %}
+    <div class="page-layout character-page">
+        <div class="page-content page-width-1100">
+
+            <h1>D&D Character Profiles</h1>
+
+            {% for message in app.flashes('success') %}
+                <div class="flash-notification flash-notification-success"
+                     role="status">
+
+                <span class="flash-notification-icon"
+                aria-hidden="true">✓</span>
+
+                    <span>{{ message }}</span>
+
+                </div>
+            {% endfor %}
+
+            <section class="page-panel page-panel-standard"
+                     aria-labelledby="characters-heading">
+
+                <h2 id="characters-heading">
+                    {{ is_granted('ROLE_DND_DM') ? 'All Characters' : 'My Characters' }}
+                </h2>
+
+                <div class="character-list">
+                    {% for character in characters %}
+                        <article class="character-card">
+
+                            <div class="character-information">
+
+                                <img
+                                    class="character-avatar"
+                                    src="{{ path('app_dnd_character_image', {
+                                        id: character.id
+                                    }) }}"
+                                    alt=""
+                                    width="64"
+                                    height="64"
+                                >
+
+                                <div class="character-details">
+                                    <h3>{{ character.name }}</h3>
+                                    <p>{{ character.owner.username }}</p>
+
+                                    <div class="character-stats">
+
+                                        <span class="character-stat character-stat-hp"
+                                              title="Maximum Hit Points">
+                                            <span aria-hidden="true">♥</span>
+                                            {{ character.maxHp }} HP
+                                        </span>
+
+                                        <span class="character-stat character-stat-ac"
+                                              title="Armor Class">
+                                            <span aria-hidden="true">⛨</span>
+                                            {{ character.armorClass }} AC
+                                        </span>
+
+                                    </div>
+                                </div>
+
+                            </div>
+
+                            {% if character.owner.id == app.user.id %}
+                                <div class="character-actions">
+
+                                    <a href="{{ path('app_dnd_character_edit', {
+                                        id: character.id
+                                    }) }}" class="button">
+                                        Edit
+                                    </a>
+
+                                    <form method="post"
+                                          action="{{ path('app_dnd_character_delete', {
+                                              id: character.id
+                                          }) }}"
+                                          onsubmit="return confirm('Are you sure you want to delete {{ character.name|e('js') }}?');">
+
+                                        <input type="hidden"
+                                               name="_token"
+                                               value="{{ csrf_token('dnd_character_delete_' ~ character.id) }}">
+
+                                        <button type="submit" class="button">
+                                            Delete
+                                        </button>
+
+                                    </form>
+
+                                </div>
+                            {% endif %}
+
+                        </article>
+                    {% else %}
+                        <p>No characters created yet.</p>
+                    {% endfor %}
+                </div>
+
+                <div class="character-add-action">
+                    <a href="{{ path('app_dnd_character_new') }}"
+                       class="button">
+                        Add Character
+                    </a>
+                </div>
+
+            </section>
+
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Edit Character{% endblock %}
+
+{% block body %}
+    <div class="page-layout character-form-page">
+
+        <a href="{{ path('app_dnd_character_index') }}"
+           class="button page-action">
+            Back
+        </a>
+
+        <div class="page-content page-width-800">
+
+            <h1>Edit Character: {{ character.name }}</h1>
+
+            <section class="page-panel page-panel-standard">
+
+                {% include 'dnd/character/_form.html.twig' with {
+                    form: form,
+                    button_label: 'Save Changes'
+                } only %}
+
+            </section>
+
+        </div>
+    </div>
+{% endblock %}

@@ -21,6 +21,16 @@ class DndCharacter
     #[Assert\Length(max: 100)]
     private ?string $name = null;
 
+    #[ORM\Column]
+    #[Assert\NotNull]
+    #[Assert\Positive]
+    private ?int $maxHp = null;
+
+    #[ORM\Column]
+    #[Assert\NotNull]
+    #[Assert\PositiveOrZero]
+    private ?int $armorClass = null;
+
     #[ORM\ManyToOne(inversedBy: 'dndCharacters')]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private ?User $owner = null;
@@ -38,6 +48,30 @@ class DndCharacter
     public function setName(?string $name): static
     {
         $this->name = $name;
+
+        return $this;
+    }
+
+    public function getMaxHp(): ?int
+    {
+        return $this->maxHp;
+    }
+
+    public function setMaxHp(?int $maxHp): static
+    {
+        $this->maxHp = $maxHp;
+
+        return $this;
+    }
+
+    public function getArmorClass(): ?int
+    {
+        return $this->armorClass;
+    }
+
+    public function setArmorClass(?int $armorClass): static
+    {
+        $this->armorClass = $armorClass;
 
         return $this;
     }
