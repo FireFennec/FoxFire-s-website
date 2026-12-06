@@ -39,6 +39,12 @@
                 </div>
 
                 <div class="form-field encounter-field-half">
+                    {{ form_label(form.armorClass) }}
+                    {{ form_widget(form.armorClass) }}
+                    {{ form_errors(form.armorClass) }}
+                </div>
+
+                <div class="form-field encounter-field-half">
                     {{ form_label(form.initiative) }}
                     {{ form_widget(form.initiative) }}
                     {{ form_errors(form.initiative) }}

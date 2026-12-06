@@ -48,14 +48,23 @@
 
                     </section>
 
-                    {% if is_granted('ROLE_DND_DM') %}
-                        <div class="encounter-add-action">
+                    <div class="encounter-add-action">
+
+                        {% if is_granted('ROLE_DND_PLAYER') %}
+                            <a href="{{ path('app_dnd_encounter_add_character') }}"
+                               class="button">
+                                Add My Character
+                            </a>
+                        {% endif %}
+
+                        {% if is_granted('ROLE_DND_DM') %}
                             <a href="{{ path('app_dnd_encounter_new') }}"
                                class="button">
                                 Add Combatant
                             </a>
-                        </div>
-                    {% endif %}
+                        {% endif %}
+
+                    </div>
 
                 </div>
 

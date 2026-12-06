@@ -37,6 +37,13 @@ class EncounterCombatantType extends AbstractType
             ->add('maxHp', IntegerType::class, [
                 'label' => 'Maximum HP',
             ])
+            ->add('armorClass', IntegerType::class, [
+                'label' => 'Armor Class (AC)',
+                'required' => true,
+                'attr' => [
+                    'min' => 0,
+                ],
+            ])
             ->add('initiative', IntegerType::class, [
                 'label' => 'Initiative',
             ]);

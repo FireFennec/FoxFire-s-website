@@ -46,6 +46,38 @@ function updateCombatantHp(combatantCard, currentHp, maxHp) {
 }
 
 /**
+ * Updates the displayed Armor Class when it is visible to the user.
+ */
+function updateCombatantArmorClass(combatantCard, armorClass) {
+    if (armorClass === null || armorClass === undefined) {
+        return;
+    }
+
+    const armorClassBadge = combatantCard.querySelector(
+        '.encounter-armor-class'
+    );
+
+    if (!armorClassBadge) {
+        return;
+    }
+
+    const armorClassValue = armorClassBadge.querySelector(
+        '.encounter-initiative-value'
+    );
+
+    if (!armorClassValue) {
+        return;
+    }
+
+    armorClassValue.textContent = String(armorClass);
+
+    armorClassBadge.setAttribute(
+        'aria-label',
+        `Armor Class: ${armorClass}`
+    );
+}
+
+/**
  * Creates a comparison key excluding current HP.
  */
 function getEncounterStructure(combatants) {
@@ -57,7 +89,10 @@ function getEncounterStructure(combatants) {
                 name: combatant.name,
                 side: combatant.side,
                 initiative: combatant.initiative,
-                maxHp: combatant.maxHp
+                maxHp: combatant.maxHp,
+                armorClass: combatant.armorClass,
+                characterId: combatant.characterId,
+                canModifyHp: combatant.canModifyHp
             }))
     );
 }
@@ -490,11 +525,19 @@ function updateCombatantList(container, html, combatants) {
             .querySelector('h3')?.textContent.trim();
 
         const existingInitiative = existingCard.querySelector(
-            '.encounter-initiative'
+            '.encounter-initiative:not(.encounter-armor-class)'
         )?.textContent.trim();
 
         const incomingInitiative = incomingCard.querySelector(
-            '.encounter-initiative'
+            '.encounter-initiative:not(.encounter-armor-class)'
+        )?.textContent.trim();
+
+        const existingArmorClass = existingCard.querySelector(
+            '.encounter-armor-class'
+        )?.textContent.trim();
+
+        const incomingArmorClass = incomingCard.querySelector(
+            '.encounter-armor-class'
         )?.textContent.trim();
 
         const existingMaxHp = existingCard.querySelector(
@@ -505,10 +548,40 @@ function updateCombatantList(container, html, combatants) {
             '.encounter-hp-bar'
         )?.getAttribute('aria-valuemax');
 
+        const existingImage = existingCard.querySelector(
+            '.encounter-combatant-identity img'
+        );
+
+        const incomingImage = incomingCard.querySelector(
+            '.encounter-combatant-identity img'
+        );
+
+        const existingCanModifyHp = Boolean(
+            existingCard.querySelector('.encounter-hp-form')
+        );
+
+        const incomingCanModifyHp = Boolean(
+            incomingCard.querySelector('.encounter-hp-form')
+        );
+
+        const existingCanManage = Boolean(
+            existingCard.querySelector('.encounter-combatant-actions')
+        );
+
+        const incomingCanManage = Boolean(
+            incomingCard.querySelector('.encounter-combatant-actions')
+        );
+
         const hasChanged =
             existingName !== incomingName ||
             existingInitiative !== incomingInitiative ||
-            existingMaxHp !== incomingMaxHp;
+            existingArmorClass !== incomingArmorClass ||
+            existingMaxHp !== incomingMaxHp ||
+            existingImage?.getAttribute('src') !==
+            incomingImage?.getAttribute('src') ||
+            existingImage?.className !== incomingImage?.className ||
+            existingCanModifyHp !== incomingCanModifyHp ||
+            existingCanManage !== incomingCanManage;
 
         if (!hasChanged) {
             orderedCards.push(existingCard);
@@ -598,6 +671,9 @@ async function synchronizeEncounterStructure(controller, combatants) {
 /**
  * Fetches the latest encounter state from Symfony.
  */
+/**
+ * Fetches the latest encounter state from Symfony.
+ */
 async function synchronizeEncounterHp() {
     if (!document.querySelector('.encounter-page')) {
         return;
@@ -657,10 +733,7 @@ async function synchronizeEncounterHp() {
             JSON.stringify(displayedIds) !== JSON.stringify(serverIds);
 
         if (idsChanged ||
-            (
-                encounterStructure !== null &&
-                encounterStructure !== newStructure
-            )
+            encounterStructure !== newStructure
         ) {
             const updated = await synchronizeEncounterStructure(
                 controller,
@@ -693,6 +766,11 @@ async function synchronizeEncounterHp() {
                 combatantCard,
                 combatant.currentHp,
                 combatant.maxHp
+            );
+
+            updateCombatantArmorClass(
+                combatantCard,
+                combatant.armorClass
             );
         }
 

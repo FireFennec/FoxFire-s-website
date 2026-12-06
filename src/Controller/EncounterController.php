@@ -4,19 +4,27 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Entity\DndCharacter;
 use App\Entity\EncounterCombatant;
+use App\Entity\EncounterState;
+use App\Entity\User;
+use App\Form\DnD\EncounterCharacterType;
 use App\Form\DnD\EncounterCombatantType;
 use App\Model\EncounterSideEnum;
 use App\Repository\EncounterCombatantRepository;
 use App\Service\EncounterInitiativeService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use App\Entity\EncounterState;
+use App\Service\ProfilePictureService;
+use Symfony\Component\Asset\Packages;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
  * Handles the D&D encounter tracker page.
@@ -75,6 +83,117 @@ final class EncounterController extends AbstractController
     }
 
     /**
+     * Adds an owned character profile to the encounter.
+     */
+    #[Route('/add-character', name: 'app_dnd_encounter_add_character', methods: ['GET', 'POST'])]
+    #[IsGranted('ROLE_DND_PLAYER')]
+    public function addCharacter(
+        Request $request,
+        EntityManagerInterface $entityManager,
+        EncounterCombatantRepository $combatantRepository
+    ): Response {
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $characters = $entityManager
+            ->getRepository(DndCharacter::class)
+            ->findBy(
+                ['owner' => $user],
+                ['name' => 'ASC']
+            );
+
+        $usedCharacterIds = [];
+
+        foreach ($combatantRepository->findAll() as $combatant) {
+            $characterId = $combatant->getCharacter()?->getId();
+
+            if ($characterId !== null) {
+                $usedCharacterIds[$characterId] = true;
+            }
+        }
+
+        $availableCharacters = array_values(array_filter(
+            $characters,
+            static fn (DndCharacter $character): bool =>
+            !isset($usedCharacterIds[$character->getId()])
+        ));
+
+        $form = $this->createForm(
+            EncounterCharacterType::class,
+            null,
+            [
+                'characters' => $availableCharacters,
+            ]
+        );
+
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            $data = $form->getData();
+
+            $character = $data['character'];
+            $initiative = $data['initiative'];
+
+            // Verify character ownership on the server.
+            if (
+                !$character instanceof DndCharacter
+                || $character->getOwner()?->getId() !== $user->getId()
+            ) {
+                throw $this->createAccessDeniedException(
+                    'You can only add your own characters.'
+                );
+            }
+
+            // Prevent adding a character that is already in the encounter.
+            $existingCombatant = $combatantRepository->findOneBy([
+                'character' => $character,
+            ]);
+
+            if ($existingCombatant !== null) {
+                $form->get('character')->addError(
+                    new FormError(
+                        'This character is already in the encounter.'
+                    )
+                );
+            } else {
+                $combatant = (new EncounterCombatant())
+                    ->setCharacter($character)
+                    ->setName($character->getName())
+                    ->setSide(EncounterSideEnum::ALLY)
+                    ->setMaxHp($character->getMaxHp())
+                    ->setArmorClass($character->getArmorClass())
+                    ->setInitiative($initiative);
+
+                $combatant->restoreFullHp();
+
+                try {
+                    $entityManager->persist($combatant);
+                    $entityManager->flush();
+                } catch (UniqueConstraintViolationException) {
+                    $this->addFlash(
+                        'error',
+                        'This character is already in the encounter.'
+                    );
+
+                    return $this->redirectToRoute(
+                        'app_dnd_encounter_add_character'
+                    );
+                }
+
+                return $this->redirectToRoute('app_dnd_encounter_index');
+            }
+        }
+
+        return $this->render('dnd/encounter/add_character.html.twig', [
+            'form' => $form->createView(),
+            'hasAvailableCharacters' => $availableCharacters !== [],
+        ]);
+    }
+
+    /**
      * Edits an existing encounter combatant.
      */
     #[Route('/{id<\d+>}/edit', name: 'app_dnd_encounter_edit', methods: ['GET', 'POST'])]
@@ -100,6 +219,51 @@ final class EncounterController extends AbstractController
     }
 
     /**
+     * Displays the profile picture of a linked character's owner.
+     */
+    #[Route('/{id<\d+>}/image', name: 'app_dnd_encounter_image', methods: ['GET'])]
+    #[IsGranted('ROLE_DND_PLAYER')]
+    public function image(
+        EncounterCombatant $combatant,
+        ProfilePictureService $profilePictureService,
+        Packages $assets
+    ): Response {
+        $character = $combatant->getCharacter();
+
+        if ($character === null) {
+            $response = $this->redirect(
+                $assets->getUrl('images/icons/d20.svg')
+            );
+
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
+        }
+
+        $filename = $character->getOwner()?->getProfilePicture();
+
+        if ($filename === null || !$profilePictureService->exists($filename)) {
+            $response = $this->redirect(
+                $assets->getUrl('images/default-profile-picture.svg')
+            );
+
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
+        }
+
+        $response = new BinaryFileResponse(
+            $profilePictureService->getPath($filename)
+        );
+
+        $response->headers->set('Content-Type', 'image/webp');
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
+    }
+
+    /**
      * Returns the current combatant and initiative state for live synchronization.
      */
     #[Route('/hp-status', name: 'app_dnd_encounter_hp_status', methods: ['GET'])]
@@ -112,15 +276,23 @@ final class EncounterController extends AbstractController
 
         $state = $initiativeService->getState();
 
+        $isDm = $this->isGranted('ROLE_DND_DM');
+
         $response = $this->json([
             'combatants' => array_map(
-                static fn (EncounterCombatant $combatant): array => [
+                fn (EncounterCombatant $combatant): array => [
                     'id' => $combatant->getId(),
                     'name' => $combatant->getName(),
                     'side' => $combatant->getSide()->value,
                     'initiative' => $combatant->getInitiative(),
                     'currentHp' => $combatant->getCurrentHp(),
                     'maxHp' => $combatant->getMaxHp(),
+                    'armorClass' => (
+                        $isDm
+                        || $combatant->getSide() === EncounterSideEnum::ALLY
+                    ) ? $combatant->getArmorClass() : null,
+                    'canModifyHp' => $this->canModifyHp($combatant),
+                    'characterId' => $combatant->getCharacter()?->getId(),
                 ],
                 $combatants
             ),
@@ -177,13 +349,11 @@ final class EncounterController extends AbstractController
         Request $request,
         EntityManagerInterface $entityManager
     ): JsonResponse {
-        // Players can modify allies, while DMs can modify both sides.
-        if (
-            $combatant->getSide() !== EncounterSideEnum::ALLY
-            && !$this->isGranted('ROLE_DND_DM')
-        ) {
+        // Players can only modify their own characters.
+        // DMs can modify every combatant.
+        if (!$this->canModifyHp($combatant)) {
             return $this->json(
-                ['error' => 'You cannot modify enemy HP.'],
+                ['error' => 'You can only modify your own character HP.'],
                 Response::HTTP_FORBIDDEN
             );
         }
@@ -225,6 +395,7 @@ final class EncounterController extends AbstractController
         } else {
             $combatant->heal($amount);
         }
+
         $entityManager->flush();
 
         return $this->json([
@@ -303,6 +474,28 @@ final class EncounterController extends AbstractController
         return $this->createInitiativeResponse(
             $initiativeService->reset()
         );
+    }
+
+    /**
+     * Determines whether the current user can modify combatant HP.
+     */
+    private function canModifyHp(
+        EncounterCombatant $combatant
+    ): bool {
+        if ($this->isGranted('ROLE_DND_DM')) {
+            return true;
+        }
+
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            return false;
+        }
+
+        $owner = $combatant->getCharacter()?->getOwner();
+
+        return $owner !== null
+            && $owner->getId() === $user->getId();
     }
 
     /**
