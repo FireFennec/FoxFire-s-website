@@ -1,0 +1,71 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}FoxFire: Add My Character{% endblock %}
+
+{% block body %}
+    <div class="page-layout encounter-form-page">
+
+        <a href="{{ path('app_dnd_encounter_index') }}"
+           class="button page-action">
+            Back
+        </a>
+
+        <div class="page-content page-width-800">
+
+            <h1>Add My Character</h1>
+
+            {% for message in app.flashes('error') %}
+                <p class="encounter-hp-error" role="alert">
+                    {{ message }}
+                </p>
+            {% endfor %}
+
+            <section class="page-panel page-panel-standard">
+
+                {% if hasAvailableCharacters %}
+
+                    {{ form_start(form) }}
+
+                    {{ form_errors(form) }}
+
+                    <div class="form-field">
+                        {{ form_label(form.character) }}
+                        {{ form_widget(form.character) }}
+                        {{ form_errors(form.character) }}
+                    </div>
+
+                    <div class="form-field encounter-field-half">
+                        {{ form_label(form.initiative) }}
+                        {{ form_widget(form.initiative) }}
+                        {{ form_errors(form.initiative) }}
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="button">
+                            Add Character
+                        </button>
+                    </div>
+
+                    {{ form_end(form) }}
+
+                {% else %}
+
+                    <p class="encounter-empty">
+                        You have no available characters to add.
+                        Create a character first or wait until one
+                        of your characters is removed from the encounter.
+                    </p>
+
+                    <div class="form-actions">
+                        <a href="{{ path('app_dnd_character_index') }}"
+                           class="button">
+                            My Characters
+                        </a>
+                    </div>
+
+                {% endif %}
+
+            </section>
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,299 @@
+/* ==========================================================================
+   D&D Character Profiles
+   ========================================================================== */
+
+.character-page,
+.character-form-page {
+    padding-bottom: 60px;
+}
+
+.character-page h1,
+.character-form-page h1 {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+
+/* ==========================================================================
+   Character List
+   ========================================================================== */
+
+.character-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+
+    margin-top: 20px;
+}
+
+.character-list > p {
+    text-align: center;
+    color: var(--text-main);
+}
+
+
+/* ==========================================================================
+   Character Cards
+   ========================================================================== */
+
+.character-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+
+    padding: 18px 20px;
+
+    background: rgba(5, 0, 0, 0.7);
+    border: 1px solid var(--border-red);
+
+    transition:
+        border-color 200ms ease,
+        box-shadow 200ms ease;
+}
+
+.character-card:hover {
+    border-color: rgba(255, 65, 65, 0.65);
+    box-shadow: 0 0 12px rgba(255, 30, 30, 0.15);
+}
+
+
+/* ==========================================================================
+   Character Identity
+   ========================================================================== */
+
+.character-information {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    gap: 20px;
+
+    min-width: 0;
+}
+
+.character-avatar {
+    display: block;
+    flex-shrink: 0;
+
+    width: 72px;
+    height: 72px;
+
+    object-fit: cover;
+
+    background: rgba(15, 0, 0, 0.8);
+    border: 2px solid rgba(255, 65, 65, 0.65);
+    border-radius: 50%;
+
+    box-shadow: 0 0 12px rgba(255, 40, 40, 0.25);
+}
+
+.character-details {
+    min-width: 0;
+}
+
+.character-details h3 {
+    margin: 0 0 5px;
+    padding: 0;
+
+    color: #fff5f5;
+    font-family: 'Pirata One', Georgia, serif;
+    font-size: 30px;
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0.8px;
+
+    overflow-wrap: anywhere;
+
+    text-shadow:
+        0 0 5px rgba(255, 65, 65, 0.5),
+        0 0 12px rgba(255, 30, 30, 0.2);
+}
+
+.character-details p {
+    margin: 0;
+
+    color: #bba5a5;
+    font-size: 13px;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* ==========================================================================
+   Character Management Actions
+   ========================================================================== */
+
+.character-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 12px;
+}
+
+.character-actions form {
+    margin: 0;
+}
+
+.character-actions .button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+
+    width: auto;
+    min-width: 90px;
+    margin: 0;
+    padding: 8px 18px;
+
+    font-size: 13px;
+    text-align: center;
+    cursor: pointer;
+}
+
+.character-add-action {
+    display: flex;
+    justify-content: center;
+
+    margin-top: 25px;
+}
+
+.character-add-action > .button {
+    width: auto;
+    margin: 0;
+}
+
+
+/* ==========================================================================
+   Character Form
+   ========================================================================== */
+
+.character-form-page .form-field label {
+    text-align: center;
+}
+
+.character-form-page .form-field input {
+    text-align: center;
+}
+
+
+/* ==========================================================================
+   Flash Notifications
+   ========================================================================== */
+
+.character-page .flash-notification {
+    margin: 16px auto;
+}
+
+
+/* ==========================================================================
+   Responsive Layout
+   ========================================================================== */
+
+@media (max-width: 1000px) {
+    .character-form-page {
+        padding-top: 110px;
+    }
+
+    .character-form-page .page-action {
+        top: 30px;
+    }
+}
+
+@media (max-width: 600px) {
+    .character-card {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 15px;
+    }
+
+    .character-information {
+        gap: 12px;
+    }
+
+    .character-avatar {
+        width: 56px;
+        height: 56px;
+    }
+
+    .character-details h3 {
+        font-size: 25px;
+    }
+
+    .character-actions {
+        flex-wrap: wrap;
+    }
+
+    .character-page .page-panel-standard {
+        padding: 20px 15px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .character-card {
+        transition: none;
+    }
+}
+
+/* ==========================================================================
+   Character Form Statistics
+   ========================================================================== */
+
+.character-form-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.character-form-stats input {
+    width: 100%;
+    text-align: center;
+}
+
+@media (max-width: 600px) {
+    .character-form-stats {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+}
+
+/* ==========================================================================
+   Character Card Statistics
+   ========================================================================== */
+
+.character-stats {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    margin-top: 10px;
+}
+
+.character-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    padding: 5px 10px;
+
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.character-stat-hp {
+    color: #ff7777;
+    background: rgba(255, 40, 40, 0.08);
+    border: 1px solid rgba(255, 65, 65, 0.35);
+}
+
+.character-stat-ac {
+    color: #8db5df;
+    background: rgba(80, 140, 220, 0.08);
+    border: 1px solid rgba(80, 140, 220, 0.35);
+}
+
+.character-stat > span {
+    font-size: 18px;
+    line-height: 1;
+}

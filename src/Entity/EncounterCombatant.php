@@ -37,12 +37,21 @@ class EncounterCombatant
     #[ORM\Column]
     #[Assert\NotNull]
     #[Assert\PositiveOrZero]
+    private ?int $armorClass = null;
+
+    #[ORM\Column]
+    #[Assert\NotNull]
+    #[Assert\PositiveOrZero]
     #[Assert\LessThanOrEqual(propertyPath: 'maxHp')]
     private ?int $currentHp = null;
 
     #[ORM\Column]
     #[Assert\NotNull]
     private ?int $initiative = null;
+
+    #[ORM\ManyToOne(targetEntity: DndCharacter::class)]
+    #[ORM\JoinColumn(nullable: true, unique: true, onDelete: 'SET NULL')]
+    private ?DndCharacter $character = null;
 
     public function getId(): ?int
     {
@@ -85,6 +94,18 @@ class EncounterCombatant
         return $this;
     }
 
+    public function getArmorClass(): ?int
+    {
+        return $this->armorClass;
+    }
+
+    public function setArmorClass(?int $armorClass): static
+    {
+        $this->armorClass = $armorClass;
+
+        return $this;
+    }
+
     public function getCurrentHp(): ?int
     {
         return $this->currentHp;
@@ -105,6 +126,18 @@ class EncounterCombatant
     public function setInitiative(?int $initiative): static
     {
         $this->initiative = $initiative;
+
+        return $this;
+    }
+
+    public function getCharacter(): ?DndCharacter
+    {
+        return $this->character;
+    }
+
+    public function setCharacter(?DndCharacter $character): static
+    {
+        $this->character = $character;
 
         return $this;
     }
