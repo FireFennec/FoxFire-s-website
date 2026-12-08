@@ -1,0 +1,85 @@
+.activity-statistics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.activity-statistics > .activity-statistic {
+    margin: 0;
+    min-width: 0;
+}
+
+.activity-statistic .card {
+    height: 100%;
+    margin: 0;
+}
+
+.activity-statistic-value {
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 12px 0;
+}
+
+.activity-statistic-description {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    margin: 0;
+}
+
+.activity-chart .card-title {
+    margin-bottom: 24px;
+}
+
+.activity-chart-day {
+    margin-bottom: 16px;
+}
+
+.activity-chart-day:last-child {
+    margin-bottom: 0;
+}
+
+.activity-chart-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.activity-chart-progress {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 20px;
+    border: 0;
+    border-radius: 4px;
+    overflow: hidden;
+    background-color: var(--bs-secondary-bg);
+}
+
+.activity-chart-progress::-webkit-progress-bar {
+    background-color: var(--bs-secondary-bg);
+}
+
+.activity-chart-progress::-webkit-progress-value {
+    background-color: var(--bs-primary);
+    border-radius: 4px;
+}
+
+.activity-chart-progress::-moz-progress-bar {
+    background-color: var(--bs-primary);
+    border-radius: 4px;
+}
+
+@media (max-width: 1200px) {
+    .activity-statistics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 576px) {
+    .activity-statistics {
+        grid-template-columns: 1fr;
+    }
+}

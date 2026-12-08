@@ -1,0 +1,84 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Activity
+{% endblock %}
+
+{% block main %}
+    {% set cards = [
+        {
+            title: 'Today',
+            value: statistics.today,
+            icon: 'fas fa-users',
+            description: 'Unique visitors today'
+        },
+        {
+            title: 'Last 7 Days',
+            value: statistics.last7Days,
+            icon: 'fas fa-calendar-week',
+            description: 'Daily unique visits'
+        },
+        {
+            title: 'Last 30 Days',
+            value: statistics.last30Days,
+            icon: 'fas fa-calendar-alt',
+            description: 'Daily unique visits'
+        },
+        {
+            title: 'All Time',
+            value: statistics.allTime,
+            icon: 'fas fa-chart-line',
+            description: 'Total daily unique visits'
+        }
+    ] %}
+
+    <div class="activity-statistics">
+        {% for card in cards %}
+            <div class="activity-statistic">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">
+                            <i class="{{ card.icon }} me-2"></i>
+                            {{ card.title }}
+                        </h5>
+
+                        <p class="activity-statistic-value">
+                            {{ card.value }}
+                        </p>
+
+                        <p class="activity-statistic-description">
+                            {{ card.description }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% set maxVisits = max(1, max(dailyStatistics|map(day => day.visits))) %}
+
+    <div class="card activity-chart">
+        <div class="card-body">
+            <h5 class="card-title">
+                <i class="fas fa-chart-bar me-2"></i>
+                Visitor Activity – Last 7 Days
+            </h5>
+
+            {% for day in dailyStatistics %}
+                <div class="activity-chart-day">
+                    <div class="activity-chart-label">
+                        <span>{{ day.date }}</span>
+                        <strong>{{ day.visits }}</strong>
+                    </div>
+
+                    <progress
+                        class="activity-chart-progress"
+                        value="{{ day.visits }}"
+                        max="{{ maxVisits }}"
+                        aria-label="Visits on {{ day.date }}"
+                    ></progress>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}
