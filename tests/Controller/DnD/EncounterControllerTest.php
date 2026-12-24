@@ -16,6 +16,7 @@ final class EncounterControllerTest extends AbstractEncounterTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h2', 'Access Restricted');
+        self::assertSelectorNotExists('[data-encounter-tracker]');
     }
 
     public function testPlayerCanViewTracker(): void
@@ -36,6 +37,7 @@ final class EncounterControllerTest extends AbstractEncounterTestCase
         );
 
         self::assertResponseIsSuccessful();
+        self::assertSelectorExists('[data-encounter-tracker]');
 
         self::assertCount(
             1,
