@@ -109,4 +109,27 @@ class SecurityControllerTest extends WebTestCase
         $em->flush();
         return $user;
     }
+
+    public function testEncounterAjaxRequestsDoNotChangeLoginRedirect(): void
+    {
+        $client = static::createClient();
+        $user = $this->createUser();
+
+        foreach ([
+                     '/dnd/encounter/hp-status',
+                     '/dnd/encounter/combatants-html',
+                 ] as $url) {
+            $client->xmlHttpRequest('GET', $url);
+
+            self::assertResponseRedirects('/login');
+        }
+
+        $this->submitLogin(
+            $client,
+            (string) $user->getUsername(),
+            'ValidPassword123'
+        );
+
+        self::assertResponseRedirects('/');
+    }
 }

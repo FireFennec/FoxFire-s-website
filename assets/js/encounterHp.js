@@ -300,7 +300,8 @@ function initializeEncounterInitiativeForm() {
                         method: 'POST',
                         body: new FormData(form),
                         headers: {
-                            'Accept': 'application/json'
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
                         }
                     }
                 );
@@ -442,7 +443,8 @@ function initializeEncounterHpForms() {
                         method: 'POST',
                         body: formData,
                         headers: {
-                            'Accept': 'application/json'
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
                         }
                     }
                 );
@@ -619,7 +621,8 @@ async function synchronizeEncounterStructure(controller, combatants) {
     const response = await fetch('/dnd/encounter/combatants-html', {
         method: 'GET',
         headers: {
-            'Accept': 'application/json'
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
         },
         cache: 'no-store',
         signal: controller.signal
@@ -632,7 +635,7 @@ async function synchronizeEncounterStructure(controller, combatants) {
     const data = await response.json();
 
     if (controller.signal.aborted ||
-        !document.querySelector('.encounter-page')
+        !document.querySelector('[data-encounter-tracker]')
     ) {
         return false;
     }
@@ -675,7 +678,7 @@ async function synchronizeEncounterStructure(controller, combatants) {
  * Fetches the latest encounter state from Symfony.
  */
 async function synchronizeEncounterHp() {
-    if (!document.querySelector('.encounter-page')) {
+    if (!document.querySelector('[data-encounter-tracker]')) {
         return;
     }
 
@@ -691,7 +694,8 @@ async function synchronizeEncounterHp() {
         const response = await fetch('/dnd/encounter/hp-status', {
             method: 'GET',
             headers: {
-                'Accept': 'application/json'
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
             },
             cache: 'no-store',
             signal: controller.signal
@@ -705,7 +709,7 @@ async function synchronizeEncounterHp() {
 
         if (controller.signal.aborted ||
             encounterTurnUpdating ||
-            !document.querySelector('.encounter-page')
+            !document.querySelector('[data-encounter-tracker]')
         ) {
             return;
         }
@@ -792,7 +796,7 @@ async function synchronizeEncounterHp() {
 function startEncounterHpSync() {
     stopEncounterHpSync();
 
-    if (!document.querySelector('.encounter-page')) {
+    if (!document.querySelector('[data-encounter-tracker]')) {
         return;
     }
 
@@ -872,7 +876,7 @@ document.addEventListener(
 
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden &&
-        document.querySelector('.encounter-page')
+        document.querySelector('[data-encounter-tracker]')
     ) {
         synchronizeEncounterHp();
     }
