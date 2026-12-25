@@ -13,6 +13,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Represents a combatant participating in a D&D encounter.
  */
 #[ORM\Entity(repositoryClass: EncounterCombatantRepository::class)]
+#[ORM\HasLifecycleCallbacks]
 class EncounterCombatant
 {
     #[ORM\Id]
@@ -175,6 +176,17 @@ class EncounterCombatant
                 $this->getMaxHp() - $this->getCurrentHp()
             )
         );
+    }
+
+    /**
+     * Initializes current HP if it has not been explicitly set.
+     */
+    #[ORM\PrePersist]
+    public function initializeCurrentHp(): void
+    {
+        if ($this->currentHp === null) {
+            $this->restoreFullHp();
+        }
     }
 
     /**

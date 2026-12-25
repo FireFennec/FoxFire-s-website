@@ -63,7 +63,7 @@ class EncounterCombatantType extends AbstractType
             }
 
             if ($combatant->getId() === null) {
-                $combatant->restoreFullHp();
+                $combatant->initializeCurrentHp();
 
                 return;
             }
