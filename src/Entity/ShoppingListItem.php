@@ -12,6 +12,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Represents an item in a user's personal shopping list.
  */
 #[ORM\Entity(repositoryClass: ShoppingListItemRepository::class)]
+#[ORM\HasLifecycleCallbacks]
 class ShoppingListItem
 {
     #[ORM\Id]
@@ -30,17 +31,12 @@ class ShoppingListItem
     #[ORM\Column]
     private bool $isPurchased = false;
 
-    #[ORM\Column]
-    private \DateTimeImmutable $createdAt;
+    #[ORM\Column(nullable: false)]
+    private ?\DateTimeImmutable $createdAt = null;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private ?User $user = null;
-
-    public function __construct()
-    {
-        $this->createdAt = new \DateTimeImmutable();
-    }
 
     public function getId(): ?int
     {
@@ -79,7 +75,7 @@ class ShoppingListItem
         $this->isPurchased = !$this->isPurchased;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
+    public function getCreatedAt(): ?\DateTimeImmutable
     {
         return $this->createdAt;
     }
@@ -94,5 +90,14 @@ class ShoppingListItem
         $this->user = $user;
 
         return $this;
+    }
+
+    /**
+     * Initializes the creation timestamp before the first persistence.
+     */
+    #[ORM\PrePersist]
+    public function initializeCreatedAt(): void
+    {
+        $this->createdAt ??= new \DateTimeImmutable();
     }
 }

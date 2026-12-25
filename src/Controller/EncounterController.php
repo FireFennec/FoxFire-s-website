@@ -167,8 +167,6 @@ final class EncounterController extends AbstractController
                     ->setArmorClass($character->getArmorClass())
                     ->setInitiative($initiative);
 
-                $combatant->restoreFullHp();
-
                 try {
                     $entityManager->persist($combatant);
                     $entityManager->flush();
